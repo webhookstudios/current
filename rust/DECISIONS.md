@@ -1,0 +1,90 @@
+# Decisions
+
+Architecture decision records for Current - Rust. Numbered in order, never renumbered; a changed
+decision gets a new ADR that supersedes the old one.
+
+## ADR-001: A Tauri app around the current editor, then editor pieces into Rust
+Status: accepted (2026-11-20)
+Context: Current is an Electron app. Its main process (main.js, encoder.js, assistant.js,
+mcp/bridge.js, about 1,050 lines) is ordinary Node code. Its editor (src/, about 16,600 lines:
+timeline, WebGL renderer, 326 Canvas 2D title designs, effects, music engine, Assistant tools) is a
+web page whose five folders import each other, so it can only move as one tangled piece.
+Decision: Replace Electron with Tauri. Everything outside the editor page moves to Rust first;
+the editor page is kept as it is. Then editor pieces move into Rust one at a time (music engine,
+renderer, …), each proven identical to the original before it is switched on.
+Consequences: the app works early and stays runnable. A native-GUI rewrite (egui, iced, Slint) is
+out of scope unless a later ADR says otherwise.
+
+## ADR-002: Repository
+Status: accepted (2026-11-20)
+Context: The owner wants a new webhookstudios project, public only once it is done.
+Decision: `webhookstudios/current-rust`, private until launch. Display name "Current - Rust".
+It starts from a copy of Current at dc79dc4 (the mac branch with color themes); the original
+repository is not changed.
+Consequences: history starts fresh; Current remains the reference and the shipped app.
+
+## ADR-003: Platforms
+Status: accepted (2026-11-20)
+Decision: macOS (universal), Windows, and Linux (mostly Ubuntu).
+Consequences: Windows is new compared with Current: its own packaging, ffmpeg and whisper
+builds, a named pipe for the connector (ADR-010), and WebView2 as the engine (ADR-007).
+
+## ADR-004: Scope
+Status: accepted (2026-11-20)
+Decision: Every feature of Current: editing, export (MP4, MOV, WebM, MP3), proxies, screen,
+webcam and voiceover recording, captions, color themes, the Assistant panel and the connector
+for Claude's apps.
+
+## ADR-005: Compatibility with Current
+Status: accepted (2026-11-20)
+Decision: The same `.splice` project files; the same settings and cache folders
+(`~/Library/Application Support/Current`, `%APPDATA%\Current`, `~/.config/Current`); the same
+connector socket and tools; export, proxy and recording commands with the same arguments, proven
+against recordings of the original.
+
+## ADR-006: Cutover
+Status: accepted (2026-11-20)
+Decision: Side by side. Current stays the shipped app until the Rust app matches every recorded
+case and the owner approves the switch.
+
+## ADR-007: Prove each platform's web engine before porting
+Status: accepted (2026-11-20)
+Context: Tauri uses the system engine (WebKit on macOS, WebKitGTK on Linux, WebView2 on
+Windows). Current relies on Chromium features: WebGL 2, OfflineAudioContext, MediaRecorder with
+H.264, getDisplayMedia, canvas.captureStream.
+Decision: Stage 1 loads Current's editor page in each engine and runs its own test suites there.
+A platform whose engine cannot run them uses CEF (Chromium embedded) instead.
+Consequences: no porting until the results are reported to the owner.
+
+## ADR-008: Encoding with bundled ffmpeg everywhere
+Status: accepted (2026-11-20)
+Decision: ffmpeg is bundled on all three platforms, with the arguments Current already uses on
+macOS (encoder.js, the ffmpeg backend). GStreamer is not used. whisper-cli is bundled on all three.
+
+## ADR-009: Claude API over HTTPS
+Status: accepted (2026-11-20)
+Context: There is no official Rust SDK.
+Decision: `reqwest` with streaming, sending the same requests Current's SDK sends. The API key is
+kept in the system keychain with the `keyring` crate. Current's safeStorage-encrypted key cannot
+be read across, so people paste their key once.
+
+## ADR-010: The connector with rmcp
+Status: accepted (2026-11-20)
+Decision: The official Rust MCP SDK (`rmcp`), the same tools and protocol as mcp/bridge.js. A Unix
+socket on macOS and Linux (same path as Current), a named pipe on Windows.
+
+## ADR-011: Equivalence bar
+Status: accepted (2026-11-20)
+Decision: Files, settings, connector messages and ffmpeg/whisper arguments match exactly. Code that
+computes sound or pictures may differ by float rounding only once it moves to Rust: audio samples
+within 1e-6, video pixels within 1 level of 255.
+
+## ADR-012: Minimum versions and packaging
+Status: accepted (2026-11-20)
+Decision: macOS 12+, Windows 10+, Ubuntu 22.04+, stable Rust. A universal .dmg, a Windows .exe
+installer, an Ubuntu .deb. Unsigned at first; anything that costs money is asked first.
+
+## ADR-013: Checkpoints
+Status: accepted (2026-11-20)
+Decision: Stop and report after each stage: the engine proof (ADR-007), the Tauri shell, then each
+editor piece moved into Rust. Ask before every commit, push or anything public.

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Current - Rust: engine probe</title>
+<link rel="stylesheet" href="src/css/fonts.css">
+<style>body { background: #121314; color: #e8e9ea; font: 13px system-ui, sans-serif; padding: 16px; } pre { white-space: pre-wrap; }</style>
+</head>
+<body>
+<h1>Engine probe</h1>
+<pre id="out">Running…</pre>
+<script type="module">
+// Stage 1 (ADR-007): can this platform's webview run Current's editor engine?
+// Feature checks, then the engine parts of tests/smoke.js, on Current's own modules.
+const base = './src/js/';
+const results = {};
+let failed = 0;
+const out = document.getElementById('out');
+const ok = (name, pass, detail = '') => { results[name] = { pass: !!pass, detail: String(detail) }; if (!pass) failed++; out.textContent = Object.entries(results).map(([k, v]) => `${v.pass ? 'ok  ' : 'FAIL'} ${k}${v.detail ? '  (' + v.detail + ')' : ''}`).join('\n'); };
+const step = async (name, f) => { try { const r = await f(); ok(name, r?.pass ?? true, r?.detail ?? ''); } catch (e) { ok(name, false, e && (e.stack || e.message || e)); } };
+
+results.userAgent = { pass: true, detail: navigator.userAgent };
+
+// --- web features the editor relies on ---
+await step('WebGL 2', () => { const gl = document.createElement('canvas').getContext('webgl2'); return { pass: !!gl, detail: gl ? gl.getParameter(gl.VERSION) + ' / ' + gl.getParameter(gl.SHADING_LANGUAGE_VERSION) : 'no context' }; });
+await step('WebGL 2 float render targets', () => { const gl = document.createElement('canvas').getContext('webgl2'); return { pass: !!gl?.getExtension('EXT_color_buffer_float'), detail: 'EXT_color_buffer_float' }; });
+await step('OffscreenCanvas', () => ({ pass: typeof OffscreenCanvas === 'function' }));
+await step('OfflineAudioContext renders', async () => { const c = new OfflineAudioContext(2, 44100, 44100); const o = c.createOscillator(); o.connect(c.destination); o.start(); const b = await c.startRendering(); let pk = 0; for (const v of b.getChannelData(0)) pk = Math.max(pk, Math.abs(v)); return { pass: pk > 0.5, detail: `peak ${pk.toFixed(2)}` }; });
+await step('AudioWorklet', () => ({ pass: typeof AudioWorkletNode === 'function' && !!new AudioContext().audioWorklet }));
+await step('MediaRecorder', () => ({ pass: typeof MediaRecorder === 'function' }));
+for (const t of ['video/webm;codecs=vp8', 'video/mp4;codecs=avc1', 'video/mp4', 'audio/webm;codecs=opus'])
+  await step(`MediaRecorder ${t}`, () => ({ pass: typeof MediaRecorder === 'function' && MediaRecorder.isTypeSupported(t), detail: 'optional unless the platform records in it' }));
+await step('canvas.captureStream', () => ({ pass: typeof HTMLCanvasElement.prototype.captureStream === 'function' }));
+await step('getDisplayMedia (screen recording)', () => ({ pass: !!navigator.mediaDevices?.getDisplayMedia }));
+await step('getUserMedia (mic, camera)', () => ({ pass: !!navigator.mediaDevices?.getUserMedia }));
+for (const [t, c] of [['video/mp4', 'avc1.64001f, mp4a.40.2'], ['video/webm', 'vp9, opus'], ['audio/mpeg', ''], ['audio/wav', '']])
+  await step(`plays ${t}${c ? ' ' + c : ''}`, () => { const r = document.createElement('video').canPlayType(c ? `${t}; codecs="${c}"` : t); return { pass: r !== '', detail: r || 'no' }; });
+await step('Web Workers (module)', () => new Promise((res) => { try { const w = new Worker(URL.createObjectURL(new Blob(['postMessage(1)'], { type: 'text/javascript' })), { type: 'module' }); w.onmessage = () => res({ pass: true }); w.onerror = (e) => res({ pass: false, detail: e.message }); setTimeout(() => res({ pass: false, detail: 'no reply' }), 3000); } catch (e) { res({ pass: false, detail: e.message }); } }));
+
+// --- the engine parts of tests/smoke.js ---
+await step('modules load', async () => { await import(base + 'templates/transitions.js'); await import(base + 'engine/renderer.js'); return { pass: true }; });
+await step('shaders compile (all transitions and effects)', async () => {
+  const { TRANSITIONS, TRANSITION_HEADER } = await import(base + 'templates/transitions.js');
+  const { EFFECTS, EFFECT_HEADER } = await import(base + 'templates/effects.js');
+  const { Compositor } = await import(base + 'engine/renderer.js');
+  const comp = new Compositor(document.createElement('canvas')); comp.setSize(320, 180);
+  const VS = `#version 300 es\nin vec2 aPos; out vec2 vUv; void main(){ vUv = aPos; gl_Position = vec4(aPos*2.0-1.0,0.0,1.0); }`;
+  const bad = [];
+  for (const t of TRANSITIONS) { try { comp.program(VS, TRANSITION_HEADER + t.glsl); } catch (e) { bad.push(t.id); } }
+  for (const t of EFFECTS) { try { comp.program(VS, EFFECT_HEADER + t.glsl); } catch (e) { bad.push(t.id); } }
+  return { pass: !bad.length, detail: `${TRANSITIONS.length + EFFECTS.length - bad.length}/${TRANSITIONS.length + EFFECTS.length}${bad.length ? ' failed: ' + bad.slice(0, 8).join(', ') : ''}` };
+});
+await step('titles, stickers and backgrounds draw', async () => {
+  const { TITLES } = await import(base + 'templates/titles.js');
+  const { ELEMENTS, BACKGROUNDS } = await import(base + 'templates/elements.js');
+  const c = document.createElement('canvas'); c.width = 640; c.height = 360; const ctx = c.getContext('2d'); const bad = [];
+  for (const t of [...TITLES, ...ELEMENTS, ...BACKGROUNDS]) for (const tt of [0, 0.5, 2, 4.9]) { try { ctx.save(); t.draw(ctx, { W: 640, H: 360, u: 1 / 3, t: tt, d: t.dur || 5, texts: t.texts || [], colors: t.colors || [], font: null, scale: 1, params: {} }); ctx.restore(); } catch (e) { bad.push(t.id); break; } }
+  const n = TITLES.length + ELEMENTS.length + BACKGROUNDS.length;
+  return { pass: !bad.length, detail: `${n - bad.length}/${n}${bad.length ? ' failed: ' + bad.slice(0, 8).join(', ') : ''}` };
+});
+await step('a frame composites (WebGL readPixels)', async () => {
+  const { Compositor } = await import(base + 'engine/renderer.js');
+  const comp = new Compositor(document.createElement('canvas')); comp.setSize(64, 36);
+  const px = new Uint8Array(64 * 36 * 4); const gl = comp.gl; gl.clearColor(0.2, 0.4, 0.6, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.readPixels(0, 0, 64, 36, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  return { pass: Math.abs(px[0] - 51) <= 1 && Math.abs(px[2] - 153) <= 1, detail: `rgb ${px[0]},${px[1]},${px[2]}` };
+});
+await step('music engine renders a track', async () => {
+  const { renderSong } = await import(base + 'engine/musicgen.js');
+  const { SONGS } = await import(base + 'templates/songs.js');
+  const [, name, o] = SONGS[0]; const t = performance.now();
+  const { L } = renderSong(o, Math.round(o.bars * (o.beats || 4) * 60 / o.bpm) + 0.5);
+  let ss = 0; for (let i = 0; i < L.length; i += 7) ss += L[i] * L[i]; const rms = Math.sqrt(ss / (L.length / 7));
+  return { pass: rms > 0.05 && rms < 0.3, detail: `${name}: rms ${rms.toFixed(3)} in ${((performance.now() - t) / 1000).toFixed(2)} s` };
+});
+await step('sound effects render (OfflineAudioContext graph)', async () => {
+  const { AUDIO_LIBRARY } = await import(base + 'templates/audiolib.js');
+  const sfx = AUDIO_LIBRARY.filter((a) => a.cat !== 'Music'); let bad = [];
+  for (const a of sfx) { try { const c = new OfflineAudioContext(2, Math.ceil(a.dur * 44100) + 22050, 44100); const g = c.createGain(); g.connect(c.destination); a.gen(c, g); await c.startRendering(); } catch (e) { bad.push(a.id); } }
+  return { pass: !bad.length, detail: `${sfx.length - bad.length}/${sfx.length}` };
+});
+
+const json = JSON.stringify({ engine: navigator.userAgent, failed, results });
+const inv = window.__TAURI__?.core?.invoke;
+if (inv) inv('report', { json, failed }); else console.log(json);
+</script>
+</body>
+</html>
