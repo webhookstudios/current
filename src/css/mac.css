@@ -36,11 +36,7 @@ html.mac .proj-name input[type=text]:hover { border-color: rgba(255, 255, 255, 0
 html.mac .top-right .btn { height: 28px; }
 
 /* ---------- controls ---------- */
-html.mac .btn { height: 28px; border-radius: 7px; border-color: rgba(255, 255, 255, 0.09); background: rgba(255, 255, 255, 0.07); box-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.08) inset, 0 1px 1.5px rgba(0, 0, 0, 0.35); }
-html.mac .btn:hover { background: rgba(255, 255, 255, 0.11); }
-html.mac .btn:active { background: rgba(255, 255, 255, 0.15); }
-html.mac .btn.primary { background: linear-gradient(to bottom, var(--accent-hi), var(--accent)); border-color: transparent; box-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.25) inset, 0 1px 2px rgba(0, 0, 0, 0.35); }
-html.mac .btn.primary:hover { background: linear-gradient(to bottom, var(--accent-hover), var(--accent-hi)); }
+html.mac .btn { height: 28px; border-radius: 7px; } /* flat buttons: colors come from app.css */
 html.mac .btn.big { height: 36px; border-radius: 9px; }
 html.mac .ibtn { border-radius: 7px; }
 html.mac input[type=text], html.mac input[type=number], html.mac select, html.mac textarea { border-radius: 7px; border-color: rgba(255, 255, 255, 0.1); background: rgba(0, 0, 0, 0.22); }

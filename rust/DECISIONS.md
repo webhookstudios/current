@@ -88,3 +88,17 @@ installer, an Ubuntu .deb. Unsigned at first; anything that costs money is asked
 Status: accepted (2026-11-20)
 Decision: Stop and report after each stage: the engine proof (ADR-007), the Tauri shell, then each
 editor piece moved into Rust. Ask before every commit, push or anything public.
+
+## ADR-014: One same-origin `current://` scheme for the editor and media
+Status: accepted (2026-11-20)
+Context: Electron runs the editor with webSecurity off: it loads media from `file://` paths, draws
+those videos into WebGL without tainting, and the self-tests import modules and media by absolute
+path. A Tauri page (origin `tauri://localhost`) can do none of that, and the asset protocol is a
+different origin, so video frames drawn into WebGL would be blocked.
+Decision: Register one custom scheme, `current://localhost/<absolute path>`, that serves the editor
+page, its modules and the person's media files from their real paths, with byte ranges (video
+seeking) and correct MIME types. The window loads `src/index.html` through it, `util.fileUrl`
+returns such URLs in the Tauri app, and everything is same-origin. On Windows the same scheme
+appears as `http://current.localhost/...` (WebView2's form for custom schemes).
+Consequences: the page can read local files, as it could in Electron (it only ever runs the app's
+own code). Paths in self-tests stay real filesystem paths, so the suites run unchanged.
