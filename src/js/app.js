@@ -23,6 +23,7 @@ import { PROJECT_TEMPLATES } from './templates/projects.js';
 import { packById } from './templates/packs.js';
 import { drawPreview, makeThumbCanvas } from './ui/previews.js';
 import { showMenu, closeMenu, modal, toast, initTips } from './ui/widgets.js';
+import { startTheme, themeMenuItem } from './ui/theme.js';
 import {
   app, buildFromTemplate, splitAtPlayhead, deleteSelected, duplicateSelected, copySelected, cutSelected, paste, selectAll, freezeFrame, detachAudio, nudgeSelection,
 } from './actions.js';
@@ -47,6 +48,7 @@ async function boot() {
   app.busy = (msg) => busy(msg);
   window.__currentDirty = () => store.dirty;
 
+  startTheme();
   buildTopbar();
   loadBrand();
   initLibrary(document.getElementById('library'));
@@ -119,6 +121,8 @@ function buildTopbar() {
     }),
     menu('Tools', toolsItems),
     menu('View', () => [
+      themeMenuItem(),
+      '-',
       { label: 'Zoom in', icon: 'zoomIn', kbd: '+', run: () => setZoom(store.zoom * 1.4) },
       { label: 'Zoom out', icon: 'zoomOut', kbd: '−', run: () => setZoom(store.zoom / 1.4) },
       { label: 'Fit timeline', icon: 'fit', kbd: 'Shift+Z', run: zoomFit },

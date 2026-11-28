@@ -54,6 +54,7 @@ export function showMenu(x, y, items) {
   closeMenu();
   const m = h('div.dropdown', items.map((it) => {
     if (it === '-') return h('div.sep');
+    if (it.el) return h('div.menu-el', it.el); // a control that lives in the menu (the theme picker)
     return h('div.item', { class: it.disabled ? 'item disabled' : 'item', onclick: () => { closeMenu(); it.run(); } }, it.icon ? icon(it.icon, 16) : h('span', { style: { width: '16px' } }), it.label, it.kbd ? h('span.kbd', it.kbd) : null);
   }));
   document.body.append(m);
