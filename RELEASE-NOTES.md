@@ -1,11 +1,13 @@
-# Current 1.7.1
+# Current 1.8.0
 
-A new app icon. Everything else works exactly as before.
+Current now has a theme picker. Everything else works as before.
 
-- The app icon is redrawn in the new Sedge style: a teal tile with a light symbol, the same size as before in the dock and the app grid.
+- The View menu starts with a theme picker: twelve color themes, light, dark or system for the Sedge theme, and ten accent colors.
+- A theme colors the header, the side rails and the start screen's side panel, and its accent becomes Current's accent. The work areas stay dark grey in every theme.
+- The Sedge theme in dark mode with its own accent looks exactly as before.
 
 Install:
 
 ```bash
-sudo apt install ./current_1.7.1_amd64.deb
+sudo apt install ./current_1.8.0_amd64.deb
 ```
