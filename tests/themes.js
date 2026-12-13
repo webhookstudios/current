@@ -11,7 +11,12 @@ const check = (ok, msg) => { if (!ok) bad++; log(ok ? 'ok  ' : 'FAIL', msg); };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const css = (el, p) => getComputedStyle(el).getPropertyValue(p).trim();
-const hex = (c) => { const m = c.match(/\d+(\.\d+)?/g); return m ? '#' + m.slice(0, 3).map((x) => (+x).toString(16).padStart(2, '0')).join('') : c; };
+const hex = (c) => {
+  // macOS draws the header and rails as frosted glass: the chrome colour at part opacity, reported as color(srgb r g b / a)
+  const f = c.match(/^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/);
+  if (f) return '#' + f.slice(1, 4).map((x) => Math.round(+x * 255).toString(16).padStart(2, '0')).join('');
+  const m = c.match(/\d+(\.\d+)?/g); return m ? '#' + m.slice(0, 3).map((x) => (+x).toString(16).padStart(2, '0')).join('') : c;
+};
 const shot = (n) => { document.getAnimations().filter((x) => x.effect?.getComputedTiming().iterations !== Infinity).forEach((x) => x.finish()); return window.native.selftestCapture(OUT + n + '.png'); };
 const before = localStorage.getItem('current.theme');
 
