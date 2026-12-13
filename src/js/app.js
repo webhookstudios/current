@@ -24,7 +24,8 @@ import { packById } from './templates/packs.js';
 import { drawPreview, makeThumbCanvas } from './ui/previews.js';
 import { showMenu, closeMenu, modal, toast, initTips, setNativeMenus, menuData } from './ui/widgets.js';
 import { initMacMedia } from './ui/macmedia.js';
-import { applyTheme, currentTheme, openSettings } from './themes.js';
+import { startTheme, themeMenuItem } from './ui/theme.js';
+import { openSettings } from './ui/macsettings.js';
 import {
   app, buildFromTemplate, splitAtPlayhead, deleteSelected, duplicateSelected, copySelected, cutSelected, paste, selectAll, freezeFrame, detachAudio, nudgeSelection,
 } from './actions.js';
@@ -35,7 +36,6 @@ let nameInput, dirtyDot;
 
 async function boot() {
   document.documentElement.classList.toggle('mac', IS_MAC); // macOS look: see html.mac in app.css
-  if (IS_MAC) applyTheme(currentTheme()); // the colour theme chosen in Settings (Pine by default)
   if (IS_MAC) { // fonts Ubuntu has installed, bundled for macOS
     const css = h('link', { rel: 'stylesheet', href: 'css/mac-fonts.css' });
     await new Promise((r) => { css.onload = css.onerror = r; document.head.append(css); });
@@ -55,6 +55,7 @@ async function boot() {
   app.busy = (msg) => busy(msg);
   window.__currentDirty = () => store.dirty;
 
+  startTheme();
   buildTopbar();
   loadBrand();
   initLibrary(document.getElementById('library'));
@@ -133,6 +134,8 @@ function buildTopbar() {
     }),
     menu('Tools', toolsItems),
     menu('View', () => [
+      { ...themeMenuItem(), label: 'Theme…', run: () => openSettings() }, // macOS menus can't hold the picker, so it opens in Settings
+      '-',
       { label: 'Zoom in', icon: 'zoomIn', kbd: '+', run: () => setZoom(store.zoom * 1.4) },
       { label: 'Zoom out', icon: 'zoomOut', kbd: '−', run: () => setZoom(store.zoom / 1.4) },
       { label: 'Fit timeline', icon: 'fit', kbd: 'Shift+Z', run: zoomFit },
