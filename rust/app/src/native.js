@@ -19,25 +19,66 @@
   if (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) {
     const blobs = new Map();
     const blobFor = (url) => {
-      if (!blobs.has(url)) blobs.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then((b) => URL.createObjectURL(b)));
+      if (!blobs.has(url)) blobs.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }));
       return blobs.get(url);
     };
-    const patch = (proto) => {
-      const d = Object.getOwnPropertyDescriptor(proto, 'src');
-      Object.defineProperty(proto, 'src', {
-        configurable: true, enumerable: d.enumerable, get: d.get,
-        set(v) {
-          const url = String(v);
-          if (!url.startsWith(SCHEME + '/')) return d.set.call(this, v);
-          const token = (this.__blobToken = (this.__blobToken || 0) + 1);
-          blobFor(url).then(
-            (b) => { if (this.__blobToken === token) d.set.call(this, b); },
-            () => { if (this.__blobToken === token) d.set.call(this, url); },
-          );
-        },
-      });
+    // The editor sets src and then at once currentTime / play(), as it can with a plain URL. While the blob is
+    // still coming, those are held and applied when it arrives.
+    const M = HTMLMediaElement.prototype;
+    const srcD = Object.getOwnPropertyDescriptor(M, 'src');
+    const timeD = Object.getOwnPropertyDescriptor(M, 'currentTime');
+    const nativePlay = M.play, nativeLoad = M.load;
+    Object.defineProperty(M, 'src', {
+      configurable: true, enumerable: srcD.enumerable, get: srcD.get,
+      set(v) {
+        const url = String(v);
+        if (!url.startsWith(SCHEME + '/')) { this.__blobToken = (this.__blobToken || 0) + 1; this.__pending = false; return srcD.set.call(this, v); }
+        const token = (this.__blobToken = (this.__blobToken || 0) + 1);
+        this.__pending = true; this.__wantTime = undefined; this.__wantPlay = null;
+        const apply = (target) => {
+          if (this.__blobToken !== token) return;
+          srcD.set.call(this, target); // still "pending": the player's seeks and play() keep being held until the first frame
+          const go = () => {
+            if (this.__blobToken !== token) return;
+            this.__pending = false;
+            const t = this.__wantTime, w = this.__wantPlay;
+            this.__wantTime = undefined; this.__wantPlay = null;
+            const play = () => {
+              if (!w || this.__blobToken !== token) return;
+              nativePlay.call(this).then(w.res, w.rej);
+              // WebKitGTK now and then leaves a seek-then-play stuck at the same time: ask again, twice at most
+              let tries = 0;
+              const watch = (at) => setTimeout(() => {
+                if (this.__blobToken !== token || this.paused || this.__pending || tries >= 2) return;
+                if (Math.abs(timeD.get.call(this) - at) < 0.02) { tries++; if (t !== undefined) timeD.set.call(this, Math.max(timeD.get.call(this), t)); nativePlay.call(this).catch(() => {}); }
+                watch(timeD.get.call(this));
+              }, 700);
+              watch(timeD.get.call(this));
+            };
+            if (t !== undefined && Math.abs(timeD.get.call(this) - t) > 0.001) {
+              let done = false;
+              const fin = () => { if (!done) { done = true; this.removeEventListener('seeked', fin); play(); } };
+              this.addEventListener('seeked', fin); setTimeout(fin, 1500);
+              timeD.set.call(this, t);
+            } else play();
+          };
+          this.addEventListener('loadeddata', go, { once: true });
+          this.addEventListener('error', go, { once: true });
+        };
+        // every element gets its own blob URL: several players reading one URL at once get garbled data
+        blobFor(url).then((b) => { if (this.__ownUrl) URL.revokeObjectURL(this.__ownUrl); this.__ownUrl = URL.createObjectURL(b); apply(this.__ownUrl); }, () => apply(url));
+      },
+    });
+    Object.defineProperty(M, 'currentTime', {
+      configurable: true, enumerable: timeD.enumerable,
+      get() { return this.__pending && this.__wantTime !== undefined ? this.__wantTime : timeD.get.call(this); },
+      set(v) { if (this.__pending) this.__wantTime = +v; else timeD.set.call(this, v); },
+    });
+    M.play = function play() {
+      if (!this.__pending) return nativePlay.call(this);
+      return new Promise((res, rej) => { this.__wantPlay = { res, rej }; });
     };
-    patch(HTMLMediaElement.prototype);
+    M.load = function load() { this.__blobToken = (this.__blobToken || 0) + 1; this.__pending = false; return nativeLoad.call(this); };
     const NativeAudio = window.Audio;
     window.Audio = function Audio(src) { const a = new NativeAudio(); if (src !== undefined) a.src = src; return a; };
     window.Audio.prototype = NativeAudio.prototype;
