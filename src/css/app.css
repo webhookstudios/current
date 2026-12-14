@@ -576,3 +576,10 @@ kbd { background: var(--bg4); border: 1px solid var(--line2); border-bottom-widt
 .lm-pill.mark { background: #f6ecd6; color: #6b5214; }
 .lm-act { display: flex; justify-content: flex-end; }
 .lm-prog { display: flex; flex-direction: column; gap: 4px; }
+
+/* the timeline's horizontal scroll bar: always visible (the system's thin one only shows on hover) */
+.tl-hbar { flex: none; height: 16px; position: relative; background: var(--bg1); border-top: 1px solid var(--line); cursor: default; }
+.tl-hbar.off { visibility: hidden; }
+.tl-hpad { position: absolute; left: 0; top: 0; bottom: 0; width: 150px; border-right: 1px solid var(--line); }
+.tl-hthumb { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; background: rgba(255, 255, 255, 0.28); }
+.tl-hthumb:hover, .tl-hthumb.drag { background: rgba(255, 255, 255, 0.46); }

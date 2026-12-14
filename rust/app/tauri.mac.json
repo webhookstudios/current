@@ -1,0 +1,18 @@
+{
+  "bundle": {
+    "externalBin": [
+      "binaries/ffmpeg",
+      "binaries/whisper-cli"
+    ],
+    "resources": {
+      "../../src": "src",
+      "../../vendor/mac/ffmpeg-LICENSE.txt": "licenses/ffmpeg-LICENSE.txt",
+      "../../vendor/mac/ffmpeg-SOURCE.txt": "licenses/ffmpeg-SOURCE.txt",
+      "../../vendor/mac/whisper.cpp-LICENSE.txt": "licenses/whisper.cpp-LICENSE.txt"
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-"
+    }
+  }
+}

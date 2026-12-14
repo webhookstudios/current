@@ -80,9 +80,12 @@ export function initTimeline(el) {
   playheadEl = h('div.playhead', h('i'));
   content = h('div.tl-content', ruler, tracksEl, playheadEl);
   scroll = h('div.tl-scroll', content);
-  root.append(toolbar, h('div.tl-main', heads, scroll));
+  hthumb = h('div.tl-hthumb');
+  hbar = h('div.tl-hbar', h('div.tl-hpad'), hthumb);
+  root.append(toolbar, h('div.tl-main', heads, scroll), hbar);
+  initHBar();
 
-  scroll.addEventListener('scroll', () => { headsInner.style.transform = `translateY(${-scroll.scrollTop}px)`; drawRuler(); });
+  scroll.addEventListener('scroll', () => { headsInner.style.transform = `translateY(${-scroll.scrollTop}px)`; drawRuler(); updateHBar(); });
   scroll.addEventListener('wheel', onWheel, { passive: false });
   ruler.addEventListener('pointerdown', onRulerDown);
   playheadEl.querySelector('i').addEventListener('pointerdown', onRulerDown);
@@ -113,6 +116,43 @@ const sliderToZoom = (v) => (!IS_MAC ? 4 * Math.pow(400 / 4, v / 100)
 const zoomToSlider = (z) => (!IS_MAC ? (Math.log(z / 4) / Math.log(100)) * 100
   : z <= ZMID ? 50 * Math.log(z / ZMIN) / Math.log(ZMID / ZMIN) : 50 + 50 * Math.log(z / ZMID) / Math.log(ZMAX / ZMID));
 const paintZoom = () => zoomRange.style.setProperty('--fill', `${zoomRange.value}%`);
+// ---------- the horizontal scroll bar: always visible, drag the thumb or click the track ----------
+let hbar, hthumb;
+function updateHBar() {
+  if (!hbar || !scroll) return;
+  const track = hbar.clientWidth - 150; // the left 150 px line up with the track names
+  const all = scroll.scrollWidth, vis = scroll.clientWidth;
+  const can = all > vis + 1 && track > 20;
+  hbar.classList.toggle('off', !can);
+  if (!can) return;
+  const w = Math.max(36, (vis / all) * track);
+  hthumb.style.width = `${w}px`;
+  hthumb.style.left = `${150 + (scroll.scrollLeft / (all - vis)) * (track - w)}px`;
+}
+function initHBar() {
+  new ResizeObserver(updateHBar).observe(hbar);
+  new ResizeObserver(updateHBar).observe(scroll);
+  hthumb.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    hthumb.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, left0 = scroll.scrollLeft;
+    const move = (ev) => {
+      const track = hbar.clientWidth - 150, w = hthumb.offsetWidth;
+      const per = (scroll.scrollWidth - scroll.clientWidth) / Math.max(1, track - w);
+      scroll.scrollLeft = left0 + (ev.clientX - x0) * per;
+    };
+    const up = () => { hthumb.removeEventListener('pointermove', move); hthumb.removeEventListener('pointerup', up); hthumb.classList.remove('drag'); };
+    hthumb.classList.add('drag');
+    hthumb.addEventListener('pointermove', move); hthumb.addEventListener('pointerup', up);
+  });
+  // a click on the empty track moves one page toward it, as scroll bars do
+  hbar.addEventListener('pointerdown', (e) => {
+    if (e.target === hthumb || hbar.classList.contains('off')) return;
+    const x = e.clientX - hbar.getBoundingClientRect().left;
+    const dir = x < hthumb.offsetLeft ? -1 : 1;
+    scroll.scrollBy({ left: dir * scroll.clientWidth * 0.9, behavior: 'smooth' });
+  });
+}
 export function setZoom(z, anchorX) {
   const old = store.zoom;
   z = clamp(z, 4, 400);
@@ -151,6 +191,7 @@ export function render() {
   const dur = projectDuration();
   const width = Math.max(scroll.clientWidth, timeToX(dur + 30));
   content.style.width = width + 'px';
+  updateHBar();
   undoBtn.disabled = !store.undoStack.length;
   redoBtn.disabled = !store.redoStack.length;
   updateTools();

@@ -103,16 +103,21 @@ async function run(o) {
       const byTrack = sortedByTrack(p);
       const px = new Uint8Array(o.width * o.height * 4);
       const pctx = preview.getContext('2d');
+      let snap = null;
       for (let i = 0; i < total; i++) {
         if (cancelled) throw new Error('cancelled');
         const t = i / o.fps;
         await player.prepareExact(t);
         comp.setSize(o.width, o.height);
-        comp.render(p, t, player.source, { byTrack, offscreen: i % 15 !== 0, keepTextures: true, skip: o.captions === 'file' ? (c) => c.caption : null });
+        comp.render(p, t, player.source, { byTrack, offscreen: true, keepTextures: true, skip: o.captions === 'file' ? (c) => c.caption : null });
         comp.readPixels(px);
         await window.native.exportFrame(px);
         if (i % 15 === 0) {
-          pctx.drawImage(comp.canvas, 0, 0, preview.width, preview.height);
+          // the preview comes from the pixels just read (upside down, as read), not from the visible canvas: every
+          // frame is rendered the same way, and the page never draws to the screen mid-export
+          if (!snap || snap.width !== o.width || snap.height !== o.height) { snap = document.createElement('canvas'); snap.width = o.width; snap.height = o.height; }
+          snap.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength), o.width, o.height), 0, 0);
+          pctx.save(); pctx.translate(0, preview.height); pctx.scale(1, -1); pctx.drawImage(snap, 0, 0, preview.width, preview.height); pctx.restore();
           const done = (i + 1) / total;
           const el = (performance.now() - t0) / 1000;
           const eta = el / done - el;
