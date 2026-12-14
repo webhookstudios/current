@@ -87,17 +87,5 @@ html.mac .sr-pick:hover { border-color: var(--accent); color: var(--fg); }
 html.mac .sr-pick img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #000; border-radius: 6px; }
 html.mac .sr-pick span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
 
-/* Settings › Color theme */
-html.mac .theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-html.mac .theme-card { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 12px; border: 1.5px solid var(--line2); background: var(--bg1); color: var(--fg); text-align: left; cursor: pointer; }
-html.mac .theme-card:hover { border-color: var(--fg3); }
-html.mac .theme-card.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
-html.mac .theme-card b { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }
-html.mac .theme-card small { color: var(--fg3); font-size: 11.5px; line-height: 1.35; }
-html.mac .theme-default { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 6px; background: var(--bg3); color: var(--fg2); }
-html.mac .theme-swatch { position: relative; height: 64px; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.06); }
-html.mac .theme-swatch i { position: absolute; display: block; }
-html.mac .ts-bar { left: 0; right: 0; top: 0; height: 14px; }
-html.mac .ts-panel { left: 8px; top: 22px; width: 46%; bottom: 8px; border-radius: 4px; }
-html.mac .ts-dot { left: 14px; top: 28px; width: 10px; height: 10px; border-radius: 50%; }
-html.mac .ts-btn { right: 8px; bottom: 8px; width: 28%; height: 12px; border-radius: 4px; }
+/* Settings: the shared theme picker in a window */
+html.mac .settings-picker { padding: 0; }

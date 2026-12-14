@@ -39,7 +39,14 @@ function snap(el, w, h, tw = 240) {
   return c;
 }
 
-const seek = (v, t) => new Promise((r) => { if (Math.abs(v.currentTime - t) < 0.001) return r(); v.onseeked = () => { v.onseeked = null; r(); }; v.currentTime = t; });
+// WebKitGTK sometimes never reports 'seeked' for a seek near the start of a clip, so give up after 2 s
+// (the frame is simply the nearest one) rather than stalling the import.
+const seek = (v, t) => new Promise((r) => {
+  if (Math.abs(v.currentTime - t) < 0.001) return r();
+  const fin = () => { clearTimeout(limit); v.onseeked = null; r(); };
+  const limit = setTimeout(fin, 2000);
+  v.onseeked = fin; v.currentTime = t;
+});
 
 // Probe a file and return a media record (not yet added to the project).
 export async function probe(path, onStatus) {

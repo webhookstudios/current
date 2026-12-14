@@ -12,6 +12,37 @@
   const SCHEME = '@@SCHEME@@'; // filled in by main.rs
   window.__CURRENT_SCHEME__ = SCHEME; // util.fileUrl builds media URLs on it (ADR-014)
 
+  // WebKitGTK (Linux) cannot play <video>/<audio> from a custom-scheme or http URL (FormatError),
+  // but plays the same bytes from a blob URL. So on Linux a media element's current:// src is
+  // fetched once into a blob (cached per URL) and that is played instead. Stage 3's proxy comes
+  // on top of this for formats the engine cannot decode.
+  if (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) {
+    const blobs = new Map();
+    const blobFor = (url) => {
+      if (!blobs.has(url)) blobs.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then((b) => URL.createObjectURL(b)));
+      return blobs.get(url);
+    };
+    const patch = (proto) => {
+      const d = Object.getOwnPropertyDescriptor(proto, 'src');
+      Object.defineProperty(proto, 'src', {
+        configurable: true, enumerable: d.enumerable, get: d.get,
+        set(v) {
+          const url = String(v);
+          if (!url.startsWith(SCHEME + '/')) return d.set.call(this, v);
+          const token = (this.__blobToken = (this.__blobToken || 0) + 1);
+          blobFor(url).then(
+            (b) => { if (this.__blobToken === token) d.set.call(this, b); },
+            () => { if (this.__blobToken === token) d.set.call(this, url); },
+          );
+        },
+      });
+    };
+    patch(HTMLMediaElement.prototype);
+    const NativeAudio = window.Audio;
+    window.Audio = function Audio(src) { const a = new NativeAudio(); if (src !== undefined) a.src = src; return a; };
+    window.Audio.prototype = NativeAudio.prototype;
+  }
+
   // Self-tests: mirror the page's console to the app's stdout, as Electron's --log did.
   if (@@SELFTEST@@) { // filled in by main.rs
     for (const level of ['log', 'info', 'warn', 'error']) {
