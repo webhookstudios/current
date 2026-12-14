@@ -78,3 +78,16 @@ The original source (Electron) stays in the repository root as the reference unt
 - Still failing on Ubuntu: captions (stage 4), panel (5), connector (6), voiceover and screenrec (test
   microphone and screen share), playback and ui2 (the player's video does not advance, audio and hover
   previews).
+
+## Local models (2026-12-14)
+
+The Assistant can run on a model on this computer instead of Claude (Ollama, shared with Fleece and the
+other apps; the same offers and loop-control notes as Quill, Plot, Dais and Folio).
+- `rust/app/src/local_models.rs`: model list (only the three offers that can call tools), download with
+  progress events, cancel, remove, and one Assistant turn on a model (`/api/chat` with a 20,480 room,
+  thinking off, written-out tool calls read, nudges for empty or announced replies, wrap-up after 24 turns).
+- The panel: Assistant settings menu > Local model, the model list with the gold chip, the download window
+  (`ui/panel.js`). Pictures are never sent to a local model (the picture tools are left out).
+- Tests: `tests/local-models.js` with `tests/fake-ollama.py` (17 checks), four Rust tests, and `tests/local-real.js`
+  for a real model by hand (Qwen 3.5 4B added a clip and a title in 17 s on this PC).
+- Not done: installing Ollama from the app (the window links to ollama.com/download).

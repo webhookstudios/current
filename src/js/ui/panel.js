@@ -13,7 +13,8 @@ import { openAssistant } from './assistant.js';
 import { privacyText, TRADEMARK } from '../agent/privacy.js';
 
 const PREFS = 'current.assistant';
-const loadPrefs = () => { try { return { frames: true, seenNote: false, ...JSON.parse(localStorage.getItem(PREFS) || '{}') }; } catch { return { frames: true, seenNote: false }; } };
+const DEFAULTS = { frames: true, seenNote: false, service: 'claude', model: '', seenLocalNote: false };
+const loadPrefs = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS) || '{}') }; } catch { return { ...DEFAULTS }; } };
 let prefs = loadPrefs(); // read again each time the panel opens
 const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch { /* fine */ } };
 
@@ -110,7 +111,7 @@ function onEvent(ev) {
 function setRunning(on) {
   running = on;
   goBtn.replaceChildren(on ? icon('stop', 15) : icon('chevronR', 16));
-  goBtn.dataset.tip = on ? 'Stop Claude' : 'Send (Enter)';
+  goBtn.dataset.tip = on ? `Stop ${isLocal() ? 'the model' : 'Claude'}` : 'Send (Enter)';
   goBtn.classList.toggle('stop', on);
   thinking.remove();
   if (on) { logEl.append(thinking); logEl.scrollTop = logEl.scrollHeight; }
@@ -128,7 +129,7 @@ export async function sendToClaude(text, { effort = 'medium' } = {}) {
   store.emit('assistant', true);
   cur = { req, undoAt, textEl: null, text: '', steps: new Map(), paint: 0 };
   setRunning(true);
-  const res = await window.native.assistantPanelSend({ text, effort, frames: prefs.frames });
+  const res = await window.native.assistantPanelSend({ text, effort, frames: prefs.frames, service: prefs.service, model: prefs.model });
   if (res && !res.reason) finish({ reason: 'error', message: res.message }); // it never started
 }
 
@@ -146,7 +147,7 @@ function finish(ev) {
   const parts = [];
   if (ev.usage) {
     const tokens = ev.usage.input + ev.usage.output + ev.usage.cacheRead + ev.usage.cacheWrite;
-    if (tokens) parts.push(`${tokens.toLocaleString()} tokens, about $${ev.cost < 0.01 ? '0.01' : ev.cost.toFixed(2)}`);
+    if (tokens) parts.push(ev.local ? `${tokens.toLocaleString()} tokens, on this computer` : `${tokens.toLocaleString()} tokens, about $${ev.cost < 0.01 ? '0.01' : ev.cost.toFixed(2)}`);
   }
   const changed = req.log.length > 0;
   const undoBtn = changed && store.undoStack.length === undoAt + 1
@@ -196,6 +197,95 @@ export function openFirstCut() {
   return dlg;
 }
 
+// ---------- a model on this computer (Ollama) ----------
+const isLocal = () => prefs.service === 'local';
+const who = () => (isLocal() ? 'The model' : 'Claude');
+const OLLAMA = 'https://ollama.com/download';
+const extLink = (text, url) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); window.native.openExternal(url); } }, text);
+// The marker of a model that runs on this computer: a small gold chip.
+const chipMark = () => { const s = h('span.lm-chip', { 'data-tip': 'Runs on this computer' }); s.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="#9a7320" stroke-width="1.3" stroke-linecap="round"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.5 1.8v2.2M9.5 1.8v2.2M6.5 12v2.2M9.5 12v2.2M1.8 6.5H4M1.8 9.5H4M12 6.5h2.2M12 9.5h2.2"/></svg>'; return s; };
+const gb = (bytes) => `${(bytes / 1e9).toFixed(1)} GB`;
+
+async function useModel(id) {
+  prefs.service = 'local'; prefs.model = id; savePrefs();
+  await newConversation(true);
+  paint();
+}
+async function useService(service) {
+  if (prefs.service === service) return;
+  prefs.service = service; savePrefs();
+  await newConversation(true);
+  paint();
+}
+
+// The download window: the three models offered, their size and memory, Download / Cancel / Remove.
+async function openModels() {
+  let st = await window.native.localStatus();
+  const have = () => new Map((st.models || []).map((m) => [m.id.includes(':') ? m.id : `${m.id}:latest`, m]));
+  const live = new Map((st.downloads || []).map((d) => [d.id, d]));
+  const list = h('div.lm-list');
+  const note = h('div.hint');
+  const draw = () => {
+    const mine = have();
+    list.replaceChildren(...st.offers.map((o) => {
+      const d = live.get(o.id), got = mine.get(o.id), busy = d && d.ended == null;
+      const pill = (t, mark) => h('span.lm-pill' + (mark ? '.mark' : ''), mark ? chipMark() : null, t);
+      const pct = d?.fraction != null ? Math.round(d.fraction * 100) : null;
+      return h('div.lm-offer',
+        h('div.lm-top', h('b', o.name), got ? pill('Downloaded', true) : null),
+        h('div.hint', o.about),
+        h('div.lm-pills', pill('Can edit your video'), pill(`${o.memory} GB memory`), h('span.hint', `About ${o.size}`)),
+        busy ? h('div.lm-prog', h('div.progress', h('i', { style: { width: `${pct ?? 3}%` } })), h('span.hint', pct != null ? `Downloading · ${pct}%` : d.status || 'Starting…')) : null,
+        d?.error && d.ended === false ? h('div.hint.ap-bad', d.error) : null,
+        h('div.lm-act',
+          busy ? h('button.btn.small', { onclick: () => window.native.localCancel(o.id) }, 'Cancel')
+            : got ? h('button.btn.small', { onclick: async () => { note.textContent = ''; try { await window.native.localRemove(o.id); if (prefs.model === o.id) { prefs.model = ''; savePrefs(); } live.delete(o.id); await reload(); } catch (e) { note.textContent = e.message || String(e); } } }, 'Remove')
+              : h('button.btn.small.primary', { disabled: !st.ok, onclick: async () => { live.set(o.id, { id: o.id, status: 'Starting…', fraction: null, ended: null }); draw(); await window.native.localPull(o.id); } }, 'Download')));
+    }));
+  };
+  async function reload() { st = await window.native.localStatus(); draw(); paint(); }
+  const off = window.native.onLocalProgress((d) => { live.set(d.id, d); if (d.ended != null) reload(); else draw(); });
+  const dlg = modal({
+    title: 'Download a local model', width: '600px',
+    onClose: () => { off?.(); paint(); },
+    body: h('div.lm-win',
+      h('p.hint', 'These run on your computer, so they work offline and your video’s details never leave it. Each one can read and edit your project. Models are kept by Ollama and shared with your other apps.'),
+      st.ok ? null : h('div.ap-card', h('span', st.error), h('div', extLink('Get Ollama', OLLAMA))),
+      list, note),
+    actions: [{ label: 'Done', primary: true, run: (c) => c() }],
+  });
+  draw();
+  return dlg;
+}
+
+// The card shown instead of the key card when the service is "Local model".
+function localCard() {
+  const box = h('div.ap-card', h('b', 'Local model'), h('span.hint', 'Looking for models on this computer…'));
+  window.native.localStatus().then((st) => {
+    const kids = [h('b', 'Local model'), h('p', 'Run the Assistant on a model on this computer. It works offline and nothing about your video is sent anywhere. It is slower and less capable than Claude.')];
+    if (!st.ok) {
+      kids.push(h('p.hint.ap-bad', st.error), h('div.ap-keyrow', h('button.btn', { onclick: () => extLinkOpen() }, 'Get Ollama'), h('button.btn', { onclick: paint }, 'Check again')));
+    } else if (!st.models.length) {
+      kids.push(h('p.hint', 'No models yet. Download one to start.'), h('div', h('button.btn.primary', { onclick: openModels }, 'Download a model…')));
+    } else {
+      kids.push(h('div.lm-models', st.models.map((m) => h('button.lm-row' + (prefs.model === m.id ? '.on' : ''), { onclick: () => useModel(m.id) }, chipMark(), h('span.grow', m.name), h('span.hint', gb(m.size)), prefs.model === m.id ? icon('check', 14) : null))),
+        h('div', h('button.btn.small', { onclick: openModels }, 'Download a model…')));
+    }
+    kids.push(h('p.hint', 'Prefer Claude? ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); useService('claude'); } }, 'Use your Claude API key instead'), '.'));
+    box.replaceChildren(...kids);
+  });
+  return box;
+}
+const extLinkOpen = () => window.native.openExternal(OLLAMA);
+
+function localNoteCard(onDone) {
+  return h('div.ap-card',
+    h('b', 'Before you start'),
+    h('p', `This model runs on your computer through Ollama. What you ask, your project’s details and any transcripts stay on this computer: nothing is sent to Claude, Anthropic or webhookstudios.`),
+    h('p.hint', 'Small models make mistakes. Check the result; Undo takes back everything it did in one step.'),
+    h('div', h('button.btn.primary', { onclick: () => { prefs.seenLocalNote = true; savePrefs(); onDone(); } }, 'Got it')));
+}
+
 // ---------- the panel ----------
 async function newConversation(quiet = false) {
   if (running) await window.native.assistantPanelStop();
@@ -222,6 +312,7 @@ function keyCard(status, onSaved) {
     h('p.hint', 'Make a key in your Claude developer account at ', link('platform.claude.com', 'https://platform.claude.com/'), '. Current keeps it encrypted with this computer’s keyring and sends it only to Anthropic.'),
     h('p.hint', 'Before you send anything, the panel shows what goes to Anthropic and which of their terms apply.'),
     status.secure ? null : h('p.hint.ap-bad', 'This computer has no keyring to keep a key safe, so a key can’t be saved here.'),
+    h('p.hint', 'No account? ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); useService('local'); } }, 'Use a model on this computer'), ' instead (free, offline, less capable).'),
     h('p.hint', 'Prefer to use your Claude plan instead? ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); openAssistant(); } }, 'Connect Claude’s own apps'), '.'));
 }
 
@@ -250,14 +341,22 @@ function emptyState() {
 async function paint() {
   const status = await window.native.assistantKeyStatus();
   const kids = [];
-  if (!status.hasKey) kids.push(keyCard(status, paint));
-  else if (!prefs.seenNote) kids.push(noteCard(paint));
+  const local = isLocal();
+  const ready = local ? !!prefs.model : status.hasKey;
+  const [claudeName, bar] = [el.querySelector('.ap-by'), input];
+  if (claudeName) claudeName.textContent = local ? 'Runs on this computer' : 'Works with Claude';
+  bar.placeholder = local ? 'Ask the model to edit this video…' : 'Ask Claude to edit this video…';
+  thinking.querySelector('span:last-child').textContent = `${who()} is working…`;
+  if (local && !ready) kids.push(localCard());
+  else if (local && !prefs.seenLocalNote) kids.push(localNoteCard(paint));
+  else if (!local && !status.hasKey) kids.push(keyCard(status, paint));
+  else if (!local && !prefs.seenNote) kids.push(noteCard(paint));
   else {
     if (!logEl.children.length || (logEl.children.length === 1 && thinking.isConnected)) logEl.prepend(emptyState());
     kids.push(logEl);
   }
   body.replaceChildren(...kids);
-  foot.classList.toggle('hidden', !status.hasKey || !prefs.seenNote);
+  foot.classList.toggle('hidden', !ready || !(local ? prefs.seenLocalNote : prefs.seenNote));
   const fc = foot.querySelector('.ap-first');
   const hasMedia = !!store.project?.media.some((m) => !m.library);
   fc.classList.toggle('hidden', !hasMedia);
@@ -267,11 +366,20 @@ async function paint() {
 
 function settingsMenu(e) {
   const r = e.currentTarget.getBoundingClientRect();
-  showMenu(r.right - 240, r.bottom + 4, [
-    { label: 'Let Claude look at frames', icon: prefs.frames ? 'check' : null, run: () => { prefs.frames = !prefs.frames; savePrefs(); toast(prefs.frames ? 'Claude can look at frames.' : 'Claude won’t look at frames. It works from the analysis and transcripts.'); } },
+  const local = isLocal();
+  showMenu(r.right - 260, r.bottom + 4, [
+    { label: 'Claude (your API key)', icon: !local ? 'check' : null, run: () => useService('claude') },
+    { label: 'Local model (on this computer)', icon: local ? 'check' : null, run: () => useService('local') },
     '-',
-    { label: 'Change API key…', icon: 'reset', run: async () => { await window.native.assistantRemoveKey(); paint(); } },
-    { label: 'Remove API key', icon: 'trash', run: async () => { await window.native.assistantRemoveKey(); toast('Key removed from this computer.'); paint(); } },
+    ...(local ? [
+      { label: 'Download a model…', icon: 'plus', run: openModels },
+      { label: 'Choose another model', icon: 'reset', run: async () => { prefs.model = ''; savePrefs(); await newConversation(true); paint(); } },
+    ] : [
+      { label: 'Let Claude look at frames', icon: prefs.frames ? 'check' : null, run: () => { prefs.frames = !prefs.frames; savePrefs(); toast(prefs.frames ? 'Claude can look at frames.' : 'Claude won’t look at frames. It works from the analysis and transcripts.'); } },
+      '-',
+      { label: 'Change API key…', icon: 'reset', run: async () => { await window.native.assistantRemoveKey(); paint(); } },
+      { label: 'Remove API key', icon: 'trash', run: async () => { await window.native.assistantRemoveKey(); toast('Key removed from this computer.'); paint(); } },
+    ]),
     '-',
     { label: 'Use Claude’s own apps…', icon: 'chat', run: openAssistant },
   ]);

@@ -210,6 +210,12 @@
     },
     selftestDone: (code) => invoke('selftest_done', { code: code || 0 }),
     selftestWriteText: (file, text) => invoke('selftest_write_text', { file, text }),
+    // local models (Ollama): list, download with progress, cancel, remove
+    localStatus: call('local_status'),
+    localPull: call('local_pull', ['id']),
+    localCancel: call('local_cancel', ['id']),
+    localRemove: call('local_remove', ['id']),
+    onLocalProgress: (cb) => { const un = listen('local:progress', (e) => cb(e.payload)); return () => { un.then((f) => f()); }; },
     selftestFakeClaude: call('selftest_fake_claude', ['turns']),
     selftestFakeClaudeRequests: call('selftest_fake_claude_requests'),
     selftestBridge: call('selftest_bridge', ['messages', 'env']),

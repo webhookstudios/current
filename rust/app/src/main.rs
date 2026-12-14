@@ -9,6 +9,7 @@ mod captions;
 mod commands;
 mod connector;
 mod encoder;
+mod local_models;
 mod menus;
 mod paths;
 mod scheme;
@@ -126,6 +127,10 @@ fn main() {
             connector::assistant_set,
             connector::assistant_save_bundle,
             connector::selftest_bridge,
+            local_models::local_status,
+            local_models::local_pull,
+            local_models::local_cancel,
+            local_models::local_remove,
             captions::captions_status,
             captions::captions_download,
             captions::captions_transcribe,

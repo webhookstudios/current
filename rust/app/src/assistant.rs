@@ -216,9 +216,9 @@ pub async fn assistant_remove_key() -> bool {
 
 // ---------- the API ----------
 
-struct ApiError {
-    status: u16, // 0: no connection, 1: stopped
-    message: String,
+pub(crate) struct ApiError {
+    pub status: u16, // 0: no connection, 1: stopped, 2: unreadable tool input, 900: a model on this computer
+    pub message: String,
 }
 
 fn agent() -> ureq::Agent {
@@ -270,6 +270,7 @@ fn error_text(body: &str) -> String {
 /// Errors in plain words.
 fn explain(status: u16, message: &str) -> String {
     match status {
+        900 => message.to_string(), // already in plain words (a model on this computer)
         1 => "Stopped.".into(),
         0 => "Could not reach Claude. Check your internet connection and try again.".into(),
         401 => "Claude didn’t accept this API key. Check it, or paste a new one.".into(),
@@ -283,17 +284,17 @@ fn explain(status: u16, message: &str) -> String {
 }
 
 #[derive(Default, Clone, Copy)]
-struct Usage {
-    input: u64,
-    output: u64,
-    cache_read: u64,
-    cache_write: u64,
+pub(crate) struct Usage {
+    pub input: u64,
+    pub output: u64,
+    pub cache_read: u64,
+    pub cache_write: u64,
 }
 
-struct Final {
-    content: Vec<Value>,
-    stop_reason: String,
-    usage: Usage,
+pub(crate) struct Final {
+    pub content: Vec<Value>,
+    pub stop_reason: String,
+    pub usage: Usage,
 }
 
 fn add_usage(u: &mut Usage, v: &Value) {
@@ -606,9 +607,20 @@ pub async fn assistant_panel_reset() -> bool {
 fn run<R: Runtime>(app: &AppHandle<R>, request: &Value) -> Value {
     let text = request["text"].as_str().unwrap_or("").to_string();
     let effort = request["effort"].as_str().unwrap_or("medium").to_string();
-    let frames = request["frames"].as_bool().unwrap_or(true);
-    let Some(key) = read_key() else {
-        return json!({ "ok": false, "message": "Add your Claude API key first." });
+    // A model on this computer (Ollama) instead of Claude: no key, no pictures (a small model can't see them).
+    let local_model = (request["service"] == "local")
+        .then(|| request["model"].as_str().unwrap_or("").to_string());
+    let frames = request["frames"].as_bool().unwrap_or(true) && local_model.is_none();
+    if local_model.as_deref() == Some("") {
+        return json!({ "ok": false, "message": "Choose a model on this computer first." });
+    }
+    let key = if local_model.is_some() {
+        String::new()
+    } else {
+        let Some(key) = read_key() else {
+            return json!({ "ok": false, "message": "Add your Claude API key first." });
+        };
+        key
     };
     {
         let mut c = lock(convo());
@@ -627,7 +639,14 @@ fn run<R: Runtime>(app: &AppHandle<R>, request: &Value) -> Value {
         .filter(|t| frames || !FRAME_TOOLS.contains(&t["name"].as_str().unwrap_or("")))
         .map(|t| json!({ "name": t["name"], "description": t["description"], "input_schema": t["inputSchema"], "eager_input_streaming": true }))
         .collect();
-    let system = json!([{ "type": "text", "text": cat["instructions"] }, { "type": "text", "text": PANEL_NOTE }]);
+    let mut system_blocks = vec![
+        json!({ "type": "text", "text": cat["instructions"] }),
+        json!({ "type": "text", "text": PANEL_NOTE }),
+    ];
+    if local_model.is_some() {
+        system_blocks.push(json!({ "type": "text", "text": crate::local_models::LOCAL_NOTE }));
+    }
+    let system = Value::Array(system_blocks);
     stop_flag().store(false, Ordering::SeqCst);
     lock(convo())
         .messages
@@ -646,7 +665,16 @@ fn run<R: Runtime>(app: &AppHandle<R>, request: &Value) -> Value {
             "cache_control": { "type": "ephemeral" }, "betas": [FALLBACK_BETA], "fallbacks": "default",
         });
         let mut on_text = |d: &str| emit(app, json!({ "type": "text", "delta": d }));
-        let res = if is_fake() {
+        let res = if let Some(model) = &local_model {
+            crate::local_models::turn(
+                model,
+                &system,
+                &json!(tools),
+                &lock(convo()).messages.clone(),
+                stop_flag(),
+                &mut on_text,
+            )
+        } else if is_fake() {
             fake_message(&params, stop_flag(), &mut on_text)
         } else {
             stream_message(&key, &params, stop_flag(), &mut on_text)
@@ -754,7 +782,7 @@ fn run<R: Runtime>(app: &AppHandle<R>, request: &Value) -> Value {
     let summary = json!({
         "ok": reason == "done", "reason": reason, "message": message,
         "usage": { "input": usage.input, "output": usage.output, "cacheRead": usage.cache_read, "cacheWrite": usage.cache_write },
-        "cost": cost(&usage), "steps": calls,
+        "cost": if local_model.is_some() { 0.0 } else { cost(&usage) }, "steps": calls, "local": local_model.is_some(),
     });
     let mut ev = summary.clone();
     ev["type"] = json!("end");

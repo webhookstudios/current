@@ -560,3 +560,19 @@ kbd { background: var(--bg4); border: 1px solid var(--line2); border-bottom-widt
 .asst-privacy p { margin: 0 0 6px; }
 .asst-privacy p:last-child { margin-bottom: 0; }
 .asst-privacy a, .ap-card a { color: var(--accent); }
+
+/* Assistant: models on this computer */
+.lm-chip { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px; background: #f6ecd6; flex: none; }
+.lm-models { display: flex; flex-direction: column; gap: 6px; }
+.lm-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); color: var(--fg); text-align: left; }
+.lm-row:hover { background: var(--bg3); }
+.lm-row.on { border-color: var(--accent); }
+.lm-win { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow: auto; }
+.lm-list { display: flex; flex-direction: column; gap: 10px; }
+.lm-offer { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg1); }
+.lm-top { display: flex; align-items: center; gap: 8px; }
+.lm-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lm-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; background: var(--bg3); font-size: 11.5px; }
+.lm-pill.mark { background: #f6ecd6; color: #6b5214; }
+.lm-act { display: flex; justify-content: flex-end; }
+.lm-prog { display: flex; flex-direction: column; gap: 4px; }
