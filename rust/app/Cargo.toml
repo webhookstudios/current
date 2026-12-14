@@ -20,6 +20,8 @@ dirs = "6"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 mime_guess = "2"
 percent-encoding = "2"
+ureq = "3"
+sha2 = "0.10"
 
 [profile.release]
 codegen-units = 1

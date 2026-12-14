@@ -4,6 +4,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod captions;
 mod commands;
 mod encoder;
 mod menus;
@@ -105,6 +106,10 @@ fn main() {
             commands::fs_cache_path,
             commands::voiceover_save,
             encoder::gst_check,
+            captions::captions_status,
+            captions::captions_download,
+            captions::captions_transcribe,
+            captions::captions_cancel,
             encoder::export_start,
             encoder::export_finish,
             encoder::export_cancel,

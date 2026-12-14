@@ -139,11 +139,11 @@
     exportCancel: call('export_cancel'),
     saveRecording: (data, name, ext = 'webm') => post('recording-save', data, `?name=${encodeURIComponent(name)}&ext=${encodeURIComponent(ext)}`),
     // stage 4: captions
-    captionsStatus: async () => ({ engine: false, models: { standard: { have: false, size: 59707625 }, accurate: { have: false, size: 190085487 } } }),
-    captionsDownload: notYet('Downloading the speech model', 4),
-    captionsTranscribe: notYet('Captions', 4),
-    captionsCancel: async () => {},
-    onCaptionsProgress: () => () => {},
+    captionsStatus: call('captions_status'),
+    captionsDownload: call('captions_download', ['id']),
+    captionsTranscribe: call('captions_transcribe', ['wavPath', 'id', 'lang']),
+    captionsCancel: call('captions_cancel'),
+    onCaptionsProgress: (cb) => { const un = listen('captions:progress', (e) => cb(e.payload)); return () => { un.then((f) => f()); }; },
     // stages 5 and 6: the Assistant and the connector
     assistantGet: async () => ({ connector: false, running: false, lastUsed: null, claudeCode: '', mcpConfig: '' }),
     assistantSet: notYet('The Assistant', 5),

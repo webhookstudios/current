@@ -15,7 +15,7 @@ The original source (Electron) stays in the repository root as the reference unt
 | 1 | Engine proof: the editor page and its suites in WebKit (macOS), WebView2 (Windows), WebKitGTK (Ubuntu) | 007 | macOS done 2026-11-20 (all 25 checks, `rust/engine-probe`); Ubuntu done 2026-12-13 (25 of 25, WebKitGTK 2.52.6); Windows last |
 | 2 | Tauri shell: replaces main.js and preload.js (windows, menus, dialogs, files, recent, settings) | 001, 005, 014 | macOS done 2026-11-20: `rust/app`; 13 of 14 editor suites ALL OK in Tauri, smoke passes up to export (stage 3); clippy -D warnings, tests ok |
 | 3 | encoder.js → Rust: export, proxy and recording commands, bundled ffmpeg on all platforms | 008, 011 | commands done 2026-12-13 (`rust/app/src/encoder.rs`, argument tests against encoder.js); ffmpeg is found on PATH or next to the app, bundling comes with stage 7; smoke passes through a real export on Ubuntu; slow, see gaps |
-| 4 | Captions: whisper-cli runner and parser in Rust, bundled whisper-cli | 008 | open |
+| 4 | Captions: whisper-cli runner and parser in Rust, bundled whisper-cli | 008 | commands done 2026-12-13 (`rust/app/src/captions.rs`: status, model download with SHA-256, transcribe, cancel, word parser with tests); captions and agent-tools suites ALL OK with the fake transcript; captions-real makes 30 captions on Ed Video Sample, 1 timing check open; whisper-cli bundling comes with stage 7 |
 | 5 | assistant.js → Rust: Claude API over HTTPS, keychain | 009 | open |
 | 6 | mcp/bridge.js and the connector socket → Rust with rmcp; named pipe on Windows | 010 | open |
 | 7 | Packaging: .dmg, .exe, .deb | 012 | open |
