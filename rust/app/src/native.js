@@ -127,13 +127,17 @@
     onScreenPick: () => {},
 
     // stage 3: export, proxies, recording clean-up (bundled ffmpeg)
-    gstCheck: async () => true,
-    proxy: notYet('Converting this file', 3),
-    exportStart: notYet('Export', 3),
-    exportFrame: notYet('Export', 3),
-    exportFinish: notYet('Export', 3),
-    exportCancel: async () => true,
-    saveRecording: notYet('Saving recordings', 3),
+    gstCheck: call('gst_check'),
+    proxy: call('media_proxy', ['src']),
+    exportStart: async (opts) => {
+      const o = { ...opts };
+      if (o.audioWav) { o.audioPath = await post('export-audio', o.audioWav); delete o.audioWav; }
+      return invoke('export_start', { opts: o });
+    },
+    exportFrame: (data) => post('export-frame', data),
+    exportFinish: call('export_finish'),
+    exportCancel: call('export_cancel'),
+    saveRecording: (data, name, ext = 'webm') => post('recording-save', data, `?name=${encodeURIComponent(name)}&ext=${encodeURIComponent(ext)}`),
     // stage 4: captions
     captionsStatus: async () => ({ engine: false, models: { standard: { have: false, size: 59707625 }, accurate: { have: false, size: 190085487 } } }),
     captionsDownload: notYet('Downloading the speech model', 4),

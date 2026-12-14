@@ -68,6 +68,9 @@ fn native_call(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let result = match call {
         "cache-write" => crate::commands::cache_write(&arg("name"), req.body()),
         "voiceover-save" => crate::commands::save_voiceover(req.body()),
+        "export-audio" => crate::encoder::export_audio(req.body()),
+        "export-frame" => crate::encoder::export_frame(req.body()),
+        "recording-save" => crate::encoder::save_recording(req.body(), &arg("name"), &arg("ext")),
         _ => Err(format!("unknown call {call}")),
     };
     match result {

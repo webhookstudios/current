@@ -12,9 +12,9 @@ The original source (Electron) stays in the repository root as the reference unt
 
 | # | Stage | ADRs | State |
 |---|---|---|---|
-| 1 | Engine proof: the editor page and its suites in WebKit (macOS), WebView2 (Windows), WebKitGTK (Ubuntu) | 007 | macOS done 2026-11-20 (all 25 checks, `rust/engine-probe`); Ubuntu open; Windows last |
+| 1 | Engine proof: the editor page and its suites in WebKit (macOS), WebView2 (Windows), WebKitGTK (Ubuntu) | 007 | macOS done 2026-11-20 (all 25 checks, `rust/engine-probe`); Ubuntu done 2026-12-13 (25 of 25, WebKitGTK 2.52.6); Windows last |
 | 2 | Tauri shell: replaces main.js and preload.js (windows, menus, dialogs, files, recent, settings) | 001, 005, 014 | macOS done 2026-11-20: `rust/app`; 13 of 14 editor suites ALL OK in Tauri, smoke passes up to export (stage 3); clippy -D warnings, tests ok |
-| 3 | encoder.js → Rust: export, proxy and recording commands, bundled ffmpeg on all platforms | 008, 011 | open |
+| 3 | encoder.js → Rust: export, proxy and recording commands, bundled ffmpeg on all platforms | 008, 011 | commands done 2026-12-13 (`rust/app/src/encoder.rs`, argument tests against encoder.js); ffmpeg is found on PATH or next to the app, bundling comes with stage 7; smoke passes through a real export on Ubuntu; slow, see gaps |
 | 4 | Captions: whisper-cli runner and parser in Rust, bundled whisper-cli | 008 | open |
 | 5 | assistant.js → Rust: Claude API over HTTPS, keychain | 009 | open |
 | 6 | mcp/bridge.js and the connector socket → Rust with rmcp; named pipe on Windows | 010 | open |
@@ -65,3 +65,16 @@ The original source (Electron) stays in the repository root as the reference unt
 
 - A native (non-web) GUI, unless a later ADR adds it.
 - GStreamer (ADR-008).
+
+## Ubuntu (WebKitGTK) findings, 2026-12-13
+
+- Media from `current://` or http URLs does not play (MediaPlayer FormatError). `native.js` fetches each
+  `current://` media source once into a blob URL on Linux, which plays.
+- The VA-API H.264 decoder (`vah264dec`) makes seeks into a clip's first group of pictures fail, so the app
+  ranks it 0 at start (`CURRENT_HW_DECODE=1` keeps it). Software-decoded frames then reach canvas/WebGL
+  as empty pictures unless `WEBKIT_DISABLE_DMABUF_RENDERER=1`, which the app also sets (unless already set).
+- Export works but the frame loop is slow on Ubuntu (smoke, 640x360, 240 frames: 0.7 fps), because the editor
+  seeks a `<video>` for every frame. The real fix is decoding with ffmpeg in Rust (stage 8, renderer).
+- Still failing on Ubuntu: captions (stage 4), panel (5), connector (6), voiceover and screenrec (test
+  microphone and screen share), playback and ui2 (the player's video does not advance, audio and hover
+  previews).

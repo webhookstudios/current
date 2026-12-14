@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod encoder;
 mod menus;
 mod paths;
 mod scheme;
@@ -46,7 +47,31 @@ pub fn scheme_url(path: &std::path::Path) -> String {
     }
 }
 
+/// WebKitGTK plays video through GStreamer, and the VA-API H.264 decoder (`vah264dec`) makes seeks
+/// into a clip's first group of pictures fail ("Invalid frame num"), so the editor cannot show an
+/// exact frame. The software decoder is used instead; `CURRENT_HW_DECODE=1` keeps the VA-API one.
+/// Software-decoded frames reach a canvas or WebGL texture as empty pictures unless WebKit's DMABUF
+/// renderer is off, so that is turned off too (unless the person set it themselves).
+#[cfg(target_os = "linux")]
+fn prefer_software_h264() {
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        // SAFETY: first thing in main, before any other thread exists.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
+    if std::env::var_os("CURRENT_HW_DECODE").is_some() {
+        return;
+    }
+    let rank = match std::env::var("GST_PLUGIN_FEATURE_RANK") {
+        Ok(r) if !r.is_empty() => format!("{r},vah264dec:0"),
+        _ => "vah264dec:0".to_string(),
+    };
+    // SAFETY: first thing in main, before any other thread exists.
+    unsafe { std::env::set_var("GST_PLUGIN_FEATURE_RANK", rank) };
+}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    prefer_software_h264();
     let args: Vec<String> = std::env::args().collect();
     let selftest = args
         .iter()
@@ -79,6 +104,11 @@ fn main() {
             commands::fs_cache_write,
             commands::fs_cache_path,
             commands::voiceover_save,
+            encoder::gst_check,
+            encoder::export_start,
+            encoder::export_finish,
+            encoder::export_cancel,
+            encoder::media_proxy,
             commands::shell_show_item,
             commands::shell_open_external,
             commands::app_info,
