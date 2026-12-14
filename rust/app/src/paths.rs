@@ -31,11 +31,21 @@ pub fn videos_dir() -> PathBuf {
     dirs::video_dir().unwrap_or_else(|| dirs::home_dir().unwrap_or_default())
 }
 
-/// The folder holding Current's editor page and the original sources: the repository root in a
-/// checkout (`CURRENT_ROOT` overrides), the bundled resources in an installed app.
+/// The folder holding Current's editor page and the original sources: `CURRENT_ROOT`, else the app's
+/// own resources when it is installed (`resources/` next to the program, or in a Mac bundle), else the
+/// repository root of the checkout it was built in.
 pub fn app_root() -> PathBuf {
     if let Ok(r) = std::env::var("CURRENT_ROOT") {
         return PathBuf::from(r);
+    }
+    if let Ok(me) = std::env::current_exe()
+        && let Some(dir) = me.parent()
+    {
+        for cand in [dir.join("resources"), dir.join("../Resources"), dir.join("../lib/current/resources"), dir.to_path_buf()] {
+            if cand.join("src").join("index.html").is_file() {
+                return cand.canonicalize().unwrap_or(cand);
+            }
+        }
     }
     let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     dev.canonicalize().unwrap_or(dev)

@@ -115,3 +115,16 @@ desktop app still holds the Node `mcp/bridge.js` (Claude's app runs it with its 
 the same socket. rmcp can replace the hand-written part later if it proves worth it.
 Consequences: no new dependencies; the Windows named pipe is open (the socket server and the bridge are
 Unix-socket code, `cfg(unix)`, until the Windows stage).
+
+## ADR-016: Packaging: the Ubuntu .deb uses the system's ffmpeg and whisper.cpp
+Status: accepted (2026-12-14), refines ADR-008 and ADR-012
+Context: ADR-008 said ffmpeg and whisper-cli are bundled on all three platforms. On Ubuntu both are in
+the archive, kept up to date by the distribution; a bundled static ffmpeg would add about 80 MB to a 6 MB
+package and miss its security updates.
+Decision: the Ubuntu .deb `Depends: ffmpeg` and `Recommends: whisper.cpp` (as the Electron package did), and
+the program finds them on the PATH. The macOS .dmg and the Windows installer bundle both, as sidecars next to
+the program (the program already looks there first). The editor page ships as `resources/src`, which the program
+finds next to itself (`paths::app_root`).
+Consequences: `rust/scripts/build-deb.sh` builds `dist/current_<version>_amd64.deb` (about 6 MB). The .dmg and
+.exe need a Mac and a Windows machine, the ffmpeg and whisper-cli binaries for each, and (to be signed) an Apple
+Developer account and a Windows certificate, which cost money and are the owner's call (ADR-012).
