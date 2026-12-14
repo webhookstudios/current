@@ -13,7 +13,7 @@ import { openAssistant } from './assistant.js';
 import { privacyText, TRADEMARK } from '../agent/privacy.js';
 
 const PREFS = 'current.assistant';
-const DEFAULTS = { frames: true, seenNote: false, service: 'claude', model: '', seenLocalNote: false };
+const DEFAULTS = { frames: true, seenNote: false, service: 'claude', model: '', seenLocalNote: false, models: {}, address: '', seenNotes: {} };
 const loadPrefs = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS) || '{}') }; } catch { return { ...DEFAULTS }; } };
 let prefs = loadPrefs(); // read again each time the panel opens
 const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch { /* fine */ } };
@@ -111,7 +111,7 @@ function onEvent(ev) {
 function setRunning(on) {
   running = on;
   goBtn.replaceChildren(on ? icon('stop', 15) : icon('chevronR', 16));
-  goBtn.dataset.tip = on ? `Stop ${isLocal() ? 'the model' : 'Claude'}` : 'Send (Enter)';
+  goBtn.dataset.tip = on ? `Stop ${isLocal() ? 'the model' : isCompat() ? svc().name : 'Claude'}` : 'Send (Enter)';
   goBtn.classList.toggle('stop', on);
   thinking.remove();
   if (on) { logEl.append(thinking); logEl.scrollTop = logEl.scrollHeight; }
@@ -129,7 +129,7 @@ export async function sendToClaude(text, { effort = 'medium' } = {}) {
   store.emit('assistant', true);
   cur = { req, undoAt, textEl: null, text: '', steps: new Map(), paint: 0 };
   setRunning(true);
-  const res = await window.native.assistantPanelSend({ text, effort, frames: prefs.frames, service: prefs.service, model: prefs.model });
+  const res = await window.native.assistantPanelSend({ text, effort, frames: prefs.frames, service: prefs.service, model: modelOf(), address: prefs.address });
   if (res && !res.reason) finish({ reason: 'error', message: res.message }); // it never started
 }
 
@@ -147,7 +147,7 @@ function finish(ev) {
   const parts = [];
   if (ev.usage) {
     const tokens = ev.usage.input + ev.usage.output + ev.usage.cacheRead + ev.usage.cacheWrite;
-    if (tokens) parts.push(ev.local ? `${tokens.toLocaleString()} tokens, on this computer` : `${tokens.toLocaleString()} tokens, about $${ev.cost < 0.01 ? '0.01' : ev.cost.toFixed(2)}`);
+    if (tokens) parts.push(ev.local ? `${tokens.toLocaleString()} tokens, on this computer` : isCompat() ? `${tokens.toLocaleString()} tokens${ev.provider ? `, billed by ${ev.provider}` : ''}` : `${tokens.toLocaleString()} tokens, about $${ev.cost < 0.01 ? '0.01' : ev.cost.toFixed(2)}`);
   }
   const changed = req.log.length > 0;
   const undoBtn = changed && store.undoStack.length === undoAt + 1
@@ -199,7 +199,12 @@ export function openFirstCut() {
 
 // ---------- a model on this computer (Ollama) ----------
 const isLocal = () => prefs.service === 'local';
-const who = () => (isLocal() ? 'The model' : 'Claude');
+// ChatGPT, Gemini, Kimi and Other: services that take the common chat-completions API, each with its own key
+let SERVICES = [];
+const svc = (id = prefs.service) => SERVICES.find((x) => x.id === id) || { id, name: id, company: '', address: '', model: '', models: [], keyUrl: '' };
+const isCompat = () => !['claude', 'local'].includes(prefs.service);
+const modelOf = (id = prefs.service) => (id === 'local' ? prefs.model : prefs.models?.[id] || svc(id).model || '');
+const who = () => (isLocal() ? 'The model' : isCompat() ? (prefs.service === 'other' ? 'The service' : svc().name) : 'Claude');
 const OLLAMA = 'https://ollama.com/download';
 const extLink = (text, url) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); window.native.openExternal(url); } }, text);
 // The marker of a model that runs on this computer: a small gold chip.
@@ -295,25 +300,50 @@ async function newConversation(quiet = false) {
 }
 
 function keyCard(status, onSaved) {
-  const keyIn = h('input.grow', { type: 'password', placeholder: 'sk-ant-…', autocomplete: 'off', spellcheck: false });
+  const id = prefs.service, sv = svc(), claude = id === 'claude';
+  const keyIn = h('input.grow', { type: 'password', placeholder: claude ? 'sk-ant-…' : 'API key', autocomplete: 'off', spellcheck: false });
   const msg = h('div.hint');
+  // Other: the address and the model name, which a preset already knows
+  const addr = h('input.grow', { type: 'text', placeholder: 'https://api.example.com/v1', value: prefs.address, spellcheck: false, oninput: () => { prefs.address = addr.value.trim(); savePrefs(); } });
+  const mod = h('input.grow', { type: 'text', placeholder: 'model name', value: prefs.models?.[id] || '', spellcheck: false, oninput: () => { prefs.models = { ...prefs.models, [id]: mod.value.trim() }; savePrefs(); } });
   const save = h('button.btn.primary', { onclick: async () => {
-    save.disabled = true; msg.textContent = 'Checking the key with Claude…'; msg.classList.remove('ap-bad');
-    const r = await window.native.assistantSaveKey(keyIn.value);
+    if (id === 'other' && (!prefs.address || !prefs.models?.other)) { msg.textContent = 'Enter the service’s address and the model name first.'; msg.classList.add('ap-bad'); return; }
+    save.disabled = true; msg.textContent = `Checking the key with ${claude ? 'Claude' : sv.name}…`; msg.classList.remove('ap-bad');
+    const r = await window.native.assistantSaveKey(keyIn.value, id, prefs.address);
     save.disabled = false; msg.textContent = r.message; msg.classList.toggle('ap-bad', !r.ok);
     if (r.ok) { keyIn.value = ''; onSaved(); }
   } }, 'Save key');
   keyIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); });
   const link = (text, url) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); window.native.openExternal(url); } }, text);
+  const where = claude ? 'Anthropic' : sv.company || 'the service';
   return h('div.ap-card',
-    h('b', 'Use your own Claude API key'),
-    h('p', 'The Assistant sends your requests to Claude through your own Claude developer account, and they are billed there. A small edit usually costs a few cents; a first cut can cost about a dollar.'),
+    h('b', claude ? 'Use your own Claude API key' : id === 'other' ? 'Use any service with an API key' : `Use your own ${sv.name} API key`),
+    h('p', claude
+      ? 'The Assistant sends your requests to Claude through your own Claude developer account, and they are billed there. A small edit usually costs a few cents; a first cut can cost about a dollar.'
+      : id === 'other' ? 'Any service that takes the common chat-completions API will do (many do, including ones you run yourself). Requests are billed by that service, to your account.'
+        : `The Assistant sends your requests to ${sv.name} through your own ${sv.company} account, and they are billed there.`),
+    id === 'other' ? h('div.ap-keyrow', h('label.hint', 'Address'), addr) : null,
+    id === 'other' ? h('div.ap-keyrow', h('label.hint', 'Model'), mod) : null,
     h('div.ap-keyrow', keyIn, save), msg,
-    h('p.hint', 'Make a key in your Claude developer account at ', link('platform.claude.com', 'https://platform.claude.com/'), '. Current keeps it encrypted with this computer’s keyring and sends it only to Anthropic.'),
-    h('p.hint', 'Before you send anything, the panel shows what goes to Anthropic and which of their terms apply.'),
+    claude
+      ? h('p.hint', 'Make a key in your Claude developer account at ', link('platform.claude.com', 'https://platform.claude.com/'), '. Current keeps it encrypted with this computer’s keyring and sends it only to Anthropic.')
+      : sv.keyUrl ? h('p.hint', `Make a key in your ${sv.company} account at `, link(sv.keyUrl.replace(/^https?:\/\//, ''), sv.keyUrl), `. Current keeps it encrypted with this computer’s keyring and sends it only to ${where}.`)
+        : h('p.hint', 'Current keeps the key encrypted with this computer’s keyring and sends it only to that service.'),
+    h('p.hint', `Before you send anything, the panel shows what goes to ${where}.`),
     status.secure ? null : h('p.hint.ap-bad', 'This computer has no keyring to keep a key safe, so a key can’t be saved here.'),
     h('p.hint', 'No account? ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); useService('local'); } }, 'Use a model on this computer'), ' instead (free, offline, less capable).'),
-    h('p.hint', 'Prefer to use your Claude plan instead? ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); openAssistant(); } }, 'Connect Claude’s own apps'), '.'));
+    claude ? h('p.hint', 'Prefer to use your Claude plan instead? ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); openAssistant(); } }, 'Connect Claude’s own apps'), '.') : null);
+}
+
+function compatNoteCard(onDone) {
+  const sv = svc(), other = prefs.service === 'other';
+  const dest = other ? (prefs.address || 'the service').replace(/^https?:\/\//, '').split('/')[0] : sv.company;
+  return h('div.ap-card',
+    h('b', 'Before you start'),
+    h('p', `When you ask ${other ? 'the service' : sv.name}, Current sends ${dest} what you ask, the project outline (clip and file names, times, texts and captions), transcripts of what is said, and any still frames the model asks to see, using your API key. Your video and sound files stay on this computer.`),
+    h('p', `${other ? 'That service' : sv.company} handles this under its own terms and privacy policy. webhookstudios never sees it.`),
+    toggle({ label: 'Let the model look at frames (better edits, if it can see pictures)', value: prefs.frames, onChange: (v) => { prefs.frames = v; savePrefs(); } }),
+    h('div', h('button.btn.primary', { onclick: () => { prefs.seenNotes = { ...prefs.seenNotes, [prefs.service]: true }; savePrefs(); onDone(); } }, 'Got it')));
 }
 
 function noteCard(onDone) {
@@ -339,24 +369,28 @@ function emptyState() {
 }
 
 async function paint() {
-  const status = await window.native.assistantKeyStatus();
+  if (!SERVICES.length) SERVICES = await window.native.assistantServices().catch(() => []);
+  const id = prefs.service;
+  const status = await window.native.assistantKeyStatus(id);
   const kids = [];
-  const local = isLocal();
-  const ready = local ? !!prefs.model : status.hasKey;
+  const local = isLocal(), compat = isCompat();
+  const ready = local ? !!prefs.model : status.hasKey && (id !== 'other' || (!!prefs.address && !!prefs.models?.other));
+  const noted = local ? prefs.seenLocalNote : compat ? !!prefs.seenNotes?.[id] : prefs.seenNote;
   const [claudeName, bar] = [el.querySelector('.ap-by'), input];
-  if (claudeName) claudeName.textContent = local ? 'Runs on this computer' : 'Works with Claude';
-  bar.placeholder = local ? 'Ask the model to edit this video…' : 'Ask Claude to edit this video…';
+  if (claudeName) claudeName.textContent = local ? 'Runs on this computer' : compat ? `Uses ${id === 'other' ? 'your service' : svc().name}` : 'Works with Claude';
+  bar.placeholder = local ? 'Ask the model to edit this video…' : compat ? `Ask ${id === 'other' ? 'the model' : svc().name} to edit this video…` : 'Ask Claude to edit this video…';
   thinking.querySelector('span:last-child').textContent = `${who()} is working…`;
   if (local && !ready) kids.push(localCard());
-  else if (local && !prefs.seenLocalNote) kids.push(localNoteCard(paint));
-  else if (!local && !status.hasKey) kids.push(keyCard(status, paint));
-  else if (!local && !prefs.seenNote) kids.push(noteCard(paint));
+  else if (local && !noted) kids.push(localNoteCard(paint));
+  else if (!local && !ready) kids.push(keyCard(status, paint));
+  else if (compat && !noted) kids.push(compatNoteCard(paint));
+  else if (!local && !compat && !noted) kids.push(noteCard(paint));
   else {
     if (!logEl.children.length || (logEl.children.length === 1 && thinking.isConnected)) logEl.prepend(emptyState());
     kids.push(logEl);
   }
   body.replaceChildren(...kids);
-  foot.classList.toggle('hidden', !ready || !(local ? prefs.seenLocalNote : prefs.seenNote));
+  foot.classList.toggle('hidden', !ready || !noted);
   const fc = foot.querySelector('.ap-first');
   const hasMedia = !!store.project?.media.some((m) => !m.library);
   fc.classList.toggle('hidden', !hasMedia);
@@ -366,19 +400,25 @@ async function paint() {
 
 function settingsMenu(e) {
   const r = e.currentTarget.getBoundingClientRect();
-  const local = isLocal();
-  showMenu(r.right - 260, r.bottom + 4, [
-    { label: 'Claude (your API key)', icon: !local ? 'check' : null, run: () => useService('claude') },
-    { label: 'Local model (on this computer)', icon: local ? 'check' : null, run: () => useService('local') },
+  const local = isLocal(), compat = isCompat(), cur = prefs.service;
+  const svcItems = (SERVICES.length ? SERVICES : [{ id: 'claude', name: 'Claude' }, { id: 'local', name: 'Local model' }]).map((x) => ({
+    label: x.id === 'claude' ? 'Claude' : x.id === 'local' ? 'Local model (on this computer)' : x.id === 'other' ? 'Other (your own address)…' : x.name,
+    icon: cur === x.id ? 'check' : null, run: () => useService(x.id),
+  }));
+  const models = compat && cur !== 'other' ? svc().models.map((m) => ({ label: `Model: ${m.name}`, icon: modelOf() === m.id ? 'check' : null, run: async () => { prefs.models = { ...prefs.models, [cur]: m.id }; savePrefs(); await newConversation(true); paint(); toast(`Now using ${m.name}.`); } })) : [];
+  showMenu(r.right - 280, r.bottom + 4, [
+    ...svcItems,
     '-',
+    ...models,
+    ...(compat && cur === 'other' ? [{ label: 'Change address and model…', icon: 'reset', run: async () => { await window.native.assistantRemoveKey(cur); prefs.models = { ...prefs.models, other: '' }; prefs.address = ''; savePrefs(); paint(); } }] : []),
     ...(local ? [
       { label: 'Download a model…', icon: 'plus', run: openModels },
       { label: 'Choose another model', icon: 'reset', run: async () => { prefs.model = ''; savePrefs(); await newConversation(true); paint(); } },
     ] : [
-      { label: 'Let Claude look at frames', icon: prefs.frames ? 'check' : null, run: () => { prefs.frames = !prefs.frames; savePrefs(); toast(prefs.frames ? 'Claude can look at frames.' : 'Claude won’t look at frames. It works from the analysis and transcripts.'); } },
+      { label: `Let ${who() === 'Claude' ? 'Claude' : 'the model'} look at frames`, icon: prefs.frames ? 'check' : null, run: () => { prefs.frames = !prefs.frames; savePrefs(); toast(prefs.frames ? 'Frames will be sent.' : 'No frames will be sent. It works from the analysis and transcripts.'); } },
       '-',
-      { label: 'Change API key…', icon: 'reset', run: async () => { await window.native.assistantRemoveKey(); paint(); } },
-      { label: 'Remove API key', icon: 'trash', run: async () => { await window.native.assistantRemoveKey(); toast('Key removed from this computer.'); paint(); } },
+      { label: 'Change API key…', icon: 'reset', run: async () => { await window.native.assistantRemoveKey(cur); paint(); } },
+      { label: 'Remove API key', icon: 'trash', run: async () => { await window.native.assistantRemoveKey(cur); toast('Key removed from this computer.'); paint(); } },
     ]),
     '-',
     { label: 'Use Claude’s own apps…', icon: 'chat', run: openAssistant },

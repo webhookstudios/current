@@ -12,6 +12,7 @@ mod encoder;
 mod local_models;
 mod menus;
 mod paths;
+mod providers;
 mod scheme;
 mod selftest;
 
@@ -113,6 +114,7 @@ fn main() {
             commands::fs_cache_path,
             commands::voiceover_save,
             encoder::gst_check,
+            providers::assistant_services,
             assistant::assistant_result,
             assistant::assistant_ready,
             assistant::assistant_key_status,

@@ -41,7 +41,12 @@ pub fn app_root() -> PathBuf {
     if let Ok(me) = std::env::current_exe()
         && let Some(dir) = me.parent()
     {
-        for cand in [dir.join("resources"), dir.join("../Resources"), dir.join("../lib/current/resources"), dir.to_path_buf()] {
+        for cand in [
+            dir.join("resources"),
+            dir.join("../Resources"),
+            dir.join("../lib/current/resources"),
+            dir.to_path_buf(),
+        ] {
             if cand.join("src").join("index.html").is_file() {
                 return cand.canonicalize().unwrap_or(cand);
             }

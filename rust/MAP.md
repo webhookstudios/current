@@ -91,3 +91,17 @@ other apps; the same offers and loop-control notes as Quill, Plot, Dais and Foli
 - Tests: `tests/local-models.js` with `tests/fake-ollama.py` (17 checks), four Rust tests, and `tests/local-real.js`
   for a real model by hand (Qwen 3.5 4B added a clip and a title in 17 s on this PC).
 - Not done: installing Ollama from the app (the window links to ollama.com/download).
+
+## Other AI services (2026-12-14)
+
+The Assistant also works with ChatGPT (OpenAI), Gemini (Google), Kimi (Moonshot AI) and Other (any service at an
+address that takes the common chat-completions API): the same list as Quill, Plot, Dais and Folio.
+- `rust/app/src/providers.rs`: the presets (address, models, where a key is made), the key check (the service's
+  model list), and one request per turn with the Assistant's tools, answered in Claude's shape so a conversation can
+  carry on after a switch. Gemini's thought signatures are passed back with the call; a tool's pictures go in a
+  message of their own after its results.
+- Each service has its own key in the keychain (`<service> API key`; Claude's keeps its old name).
+- The panel: the settings menu lists the services; each has its own key card, note naming who gets the data, and
+  model list; Other asks for an address and a model name. Cost is shown as tokens (no price: each service bills itself).
+- Tests: `tests/services.js` with `tests/fake-ollama.py` (15 checks), three Rust tests. Not tried against the real
+  services (needs a key for each).

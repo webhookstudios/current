@@ -110,12 +110,22 @@ pub async fn assistant_ready() {
 
 // ---------- the API key ----------
 
-fn key_file() -> PathBuf {
-    assist_dir().join("assistant-key.bin")
+/// Claude's key keeps its old file name; every other service has its own.
+fn key_file(service: &str) -> PathBuf {
+    if service == "claude" {
+        assist_dir().join("assistant-key.bin")
+    } else {
+        assist_dir().join(format!("assistant-key-{service}.bin"))
+    }
 }
 
-fn entry() -> Result<keyring::Entry, keyring::Error> {
-    keyring::Entry::new("Current", "Claude API key")
+fn entry(service: &str) -> Result<keyring::Entry, keyring::Error> {
+    let name = if service == "claude" {
+        "Claude API key".to_string()
+    } else {
+        format!("{service} API key")
+    };
+    keyring::Entry::new("Current", &name)
 }
 
 fn backend() -> &'static str {
@@ -134,13 +144,13 @@ fn scramble(b: &[u8]) -> Vec<u8> {
     b.iter().map(|x| x ^ 0x5a).collect()
 }
 
-fn read_key() -> Option<String> {
+fn read_key(service: &str) -> Option<String> {
     if is_fake() {
-        let raw = std::fs::read(key_file()).ok()?;
+        let raw = std::fs::read(key_file(service)).ok()?;
         return Some(String::from_utf8_lossy(&scramble(&raw)).trim().to_string())
             .filter(|s| !s.is_empty());
     }
-    entry().ok()?.get_password().ok()
+    entry(service).ok()?.get_password().ok()
 }
 
 fn keyring_ok() -> bool {
@@ -148,16 +158,17 @@ fn keyring_ok() -> bool {
         return true;
     }
     // The keychain answers "no entry" when it works, and an error of another kind when it does not.
-    match entry().and_then(|e| e.get_password()) {
+    match entry("claude").and_then(|e| e.get_password()) {
         Ok(_) | Err(keyring::Error::NoEntry) => true,
         Err(_) => false,
     }
 }
 
 #[tauri::command]
-pub async fn assistant_key_status() -> Value {
-    tauri::async_runtime::spawn_blocking(|| {
-        let k = read_key();
+pub async fn assistant_key_status(service: Option<String>) -> Value {
+    let service = service.unwrap_or_else(|| "claude".into());
+    tauri::async_runtime::spawn_blocking(move || {
+        let k = read_key(&service);
         let hint = k.as_ref().map_or(String::new(), |k| {
             format!("…{}", &k[k.len().saturating_sub(4)..])
         });
@@ -178,22 +189,43 @@ fn looks_like_key(k: &str) -> bool {
 }
 
 #[tauri::command]
-pub async fn assistant_save_key(raw: Option<String>) -> Value {
+pub async fn assistant_save_key(
+    raw: Option<String>,
+    service: Option<String>,
+    address: Option<String>,
+) -> Value {
+    let service = service.unwrap_or_else(|| "claude".into());
+    let address = address.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         let key = raw.unwrap_or_default().trim().to_string();
-        if !looks_like_key(&key) {
+        let compat = crate::providers::is_compat(&service);
+        if compat {
+            if key.len() < 8 || key.contains(char::is_whitespace) {
+                return json!({ "ok": false, "message": "That doesn’t look like an API key." });
+            }
+        } else if !looks_like_key(&key) {
             return json!({ "ok": false, "message": "That doesn’t look like a Claude API key. Keys start with “sk-ant-”." });
         }
         if !keyring_ok() {
-            return json!({ "ok": false, "message": "This computer has no keyring to keep the key safe, so it was not saved. Use Claude’s own apps instead (Tools › Assistant)." });
+            return json!({ "ok": false, "message": "This computer has no keyring to keep the key safe, so it was not saved." });
         }
-        if let Err(e) = check_key(&key) {
+        if compat {
+            // tests give a key containing "bad" to see a refusal; otherwise the service is asked
+            let checked = if is_fake() && std::env::var_os("CURRENT_COMPAT_BASE").is_none() && address.is_empty() {
+                if key.contains("bad") { Err("That service didn’t accept this API key. Check it, or paste a new one.".to_string()) } else { Ok(()) }
+            } else {
+                crate::providers::check_key(&service, &crate::providers::address_of(&service, &address), &key)
+            };
+            if let Err(m) = checked {
+                return json!({ "ok": false, "message": m });
+            }
+        } else if let Err(e) = check_key(&key) {
             return json!({ "ok": false, "message": explain(e.status, &e.message) });
         }
         let saved = if is_fake() {
-            std::fs::create_dir_all(assist_dir()).and_then(|_| std::fs::write(key_file(), scramble(key.as_bytes()))).map_err(|e| e.to_string())
+            std::fs::create_dir_all(assist_dir()).and_then(|_| std::fs::write(key_file(&service), scramble(key.as_bytes()))).map_err(|e| e.to_string())
         } else {
-            entry().and_then(|e| e.set_password(&key)).map_err(|e| e.to_string())
+            entry(&service).and_then(|e| e.set_password(&key)).map_err(|e| e.to_string())
         };
         match saved {
             Ok(()) => json!({ "ok": true, "message": "Key saved. It is kept encrypted on this computer." }),
@@ -205,10 +237,11 @@ pub async fn assistant_save_key(raw: Option<String>) -> Value {
 }
 
 #[tauri::command]
-pub async fn assistant_remove_key() -> bool {
+pub async fn assistant_remove_key(service: Option<String>) -> bool {
+    let service = service.unwrap_or_else(|| "claude".into());
     if is_fake() {
-        let _ = std::fs::remove_file(key_file());
-    } else if let Ok(e) = entry() {
+        let _ = std::fs::remove_file(key_file(&service));
+    } else if let Ok(e) = entry(&service) {
         let _ = e.delete_credential();
     }
     true
@@ -614,11 +647,19 @@ fn run<R: Runtime>(app: &AppHandle<R>, request: &Value) -> Value {
     if local_model.as_deref() == Some("") {
         return json!({ "ok": false, "message": "Choose a model on this computer first." });
     }
+    // ChatGPT, Gemini, Kimi or Other: a chat-completions service with its own key (see providers.rs).
+    let service = request["service"].as_str().unwrap_or("claude").to_string();
+    let compat = crate::providers::is_compat(&service).then(|| {
+        (
+            crate::providers::address_of(&service, request["address"].as_str().unwrap_or("")),
+            request["model"].as_str().unwrap_or("").to_string(),
+        )
+    });
     let key = if local_model.is_some() {
         String::new()
     } else {
-        let Some(key) = read_key() else {
-            return json!({ "ok": false, "message": "Add your Claude API key first." });
+        let Some(key) = read_key(&service) else {
+            return json!({ "ok": false, "message": "Add your API key first." });
         };
         key
     };
@@ -665,7 +706,20 @@ fn run<R: Runtime>(app: &AppHandle<R>, request: &Value) -> Value {
             "cache_control": { "type": "ephemeral" }, "betas": [FALLBACK_BETA], "fallbacks": "default",
         });
         let mut on_text = |d: &str| emit(app, json!({ "type": "text", "delta": d }));
-        let res = if let Some(model) = &local_model {
+        let res = if let Some((address, model)) = &compat {
+            crate::providers::turn(
+                &service,
+                address,
+                &key,
+                model,
+                &system,
+                &json!(tools),
+                &lock(convo()).messages.clone(),
+                frames,
+                stop_flag(),
+                &mut on_text,
+            )
+        } else if let Some(model) = &local_model {
             crate::local_models::turn(
                 model,
                 &system,
@@ -782,7 +836,8 @@ fn run<R: Runtime>(app: &AppHandle<R>, request: &Value) -> Value {
     let summary = json!({
         "ok": reason == "done", "reason": reason, "message": message,
         "usage": { "input": usage.input, "output": usage.output, "cacheRead": usage.cache_read, "cacheWrite": usage.cache_write },
-        "cost": if local_model.is_some() { 0.0 } else { cost(&usage) }, "steps": calls, "local": local_model.is_some(),
+        "cost": if local_model.is_some() || compat.is_some() { 0.0 } else { cost(&usage) }, "steps": calls, "local": local_model.is_some(),
+        "provider": crate::providers::preset(&service).map_or("", |p| p.company),
     });
     let mut ev = summary.clone();
     ev["type"] = json!("end");

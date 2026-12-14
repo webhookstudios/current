@@ -62,8 +62,11 @@ jobs:
           scripts/mac-tools.sh
           scripts/mac-whisper.sh
           mkdir -p rust/app/binaries
-          cp vendor/mac/ffmpeg rust/app/binaries/ffmpeg-universal-apple-darwin
-          cp vendor/mac/whisper-cli rust/app/binaries/whisper-cli-universal-apple-darwin
+          # a universal build compiles each architecture on its own, and each looks for its own name
+          for t in universal-apple-darwin aarch64-apple-darwin x86_64-apple-darwin; do
+            cp vendor/mac/ffmpeg "rust/app/binaries/ffmpeg-$t"
+            cp vendor/mac/whisper-cli "rust/app/binaries/whisper-cli-$t"
+          done
       - name: Build the .dmg
         working-directory: rust/app
         run: cargo tauri build --target universal-apple-darwin --bundles dmg --config tauri.mac.json

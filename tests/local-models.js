@@ -57,7 +57,7 @@ try {
   check(/tokens, on this computer/.test($('.ap-foot')?.textContent || '') && !/\$/.test($('.ap-foot').textContent), `what it used says "on this computer", no price (${$('.ap-foot')?.textContent})`);
 
   // 4. what was sent to the runner
-  const chats = JSON.parse(await window.native.readText(CHATS).catch(() => '[]'));
+  const chats = JSON.parse(await window.native.readText(CHATS).catch(() => '[]')).filter((c) => !c.path); // the runner's own chat, not the common API's
   const c0 = chats[0] || {};
   check(c0.model === 'qwen3.5:4b' && c0.think === false && c0.options?.num_ctx === 20480 && c0.stream === false, 'the request goes to the chosen model with thinking off and a large room');
   check((c0.tools || []).length > 20 && !(c0.tools || []).some((t) => /view_frame|view_media/.test(t.function.name)) && /small model running on the person/.test(c0.messages?.[0]?.content || ''), `its tools are the editing tools, without the picture ones (${(c0.tools || []).length})`);

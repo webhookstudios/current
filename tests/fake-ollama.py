@@ -17,6 +17,11 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get('content-length') or 0)
         return json.loads(self.rfile.read(n) or b'{}')
     def do_GET(self):
+        if self.path == '/v1/models':
+            auth = self.headers.get('authorization') or ''
+            if 'Bearer' in auth and 'bad' not in auth:
+                return self.send_json({'data': [{'id': 'test-model'}]})
+            return self.send_json({'error': {'message': 'bad key'}}, 401)
         if self.path == '/api/tags':
             return self.send_json({'models': [{'name': k, 'size': v} for k, v in models.items()]})
         if self.path == '/__chats':
@@ -34,6 +39,12 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write((json.dumps({'status': 'pulling abc', 'digest': 'sha256:abc', 'total': 3000, 'completed': done}) + '\n').encode()); self.wfile.flush(); time.sleep(0.15)
             models[b['model']] = 3300000000
             self.wfile.write((json.dumps({'status': 'success'}) + '\n').encode()); return
+        if self.path == '/v1/chat/completions':
+            chats.append({'path': self.path, 'auth': self.headers.get('authorization'), **b})
+            open(sys.argv[2] if len(sys.argv) > 2 else '/dev/null', 'w').write(json.dumps(chats))
+            if not [m for m in b['messages'] if m['role'] == 'tool']:
+                return self.send_json({'choices': [{'message': {'role': 'assistant', 'content': 'Let me look.', 'tool_calls': [{'id': 'call_9', 'type': 'function', 'function': {'name': 'get_project', 'arguments': '{}'}}]}, 'finish_reason': 'tool_calls'}], 'usage': {'prompt_tokens': 800, 'completion_tokens': 20}})
+            return self.send_json({'choices': [{'message': {'role': 'assistant', 'content': 'The project is empty. Add some clips and I can edit them.'}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 850, 'completion_tokens': 18}})
         if self.path == '/api/chat':
             chats.append(b)
             open(sys.argv[2] if len(sys.argv) > 2 else '/dev/null', 'w').write(json.dumps(chats))
