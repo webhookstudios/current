@@ -7,6 +7,7 @@
 mod assistant;
 mod captions;
 mod commands;
+mod connector;
 mod encoder;
 mod menus;
 mod paths;
@@ -72,6 +73,10 @@ fn prefer_software_h264() {
 }
 
 fn main() {
+    if std::env::args().any(|a| a == "--mcp-bridge") {
+        connector::run_bridge();
+        return;
+    }
     #[cfg(target_os = "linux")]
     prefer_software_h264();
     let args: Vec<String> = std::env::args().collect();
@@ -117,6 +122,10 @@ fn main() {
             assistant::assistant_panel_reset,
             assistant::selftest_fake_claude,
             assistant::selftest_fake_claude_requests,
+            connector::assistant_get,
+            connector::assistant_set,
+            connector::assistant_save_bundle,
+            connector::selftest_bridge,
             captions::captions_status,
             captions::captions_download,
             captions::captions_transcribe,
@@ -192,11 +201,16 @@ fn main() {
                     let _ = handle.emit("app:close-requested", ());
                 }
             });
+            connector::init(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!());
     match app {
-        Ok(app) => app.run(|_, _| {}),
+        Ok(app) => app.run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                connector::shutdown();
+            }
+        }),
         Err(e) => {
             eprintln!("Current could not start: {e}");
             std::process::exit(2);

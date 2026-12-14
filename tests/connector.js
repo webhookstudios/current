@@ -119,7 +119,11 @@ try {
   check((r.by[30]?.result?.tools || []).length === Tl.toolList().length, 'with Current switched off the tool list comes from the saved copy');
   check(r.by[31]?.result?.isError === true && /switched off/.test(textOf(r.by[31])), `and calls say how to switch it on (${textOf(r.by[31]).slice(0, 60)}…)`);
   const s = await window.native.assistantGet();
-  check(!s.connector && /claude mcp add current --scope user -e ELECTRON_RUN_AS_NODE=1 -- /.test(s.claudeCode) && JSON.parse(s.mcpConfig).mcpServers.current.env.ELECTRON_RUN_AS_NODE === '1', 'the setting is saved, and the setup command and config are ready to copy');
+  // Electron runs the bridge as Node (ELECTRON_RUN_AS_NODE); Current - Rust runs it as `current --mcp-bridge`
+  const cfg = JSON.parse(s.mcpConfig).mcpServers.current;
+  const cmdOk = /claude mcp add current --scope user -e ELECTRON_RUN_AS_NODE=1 -- /.test(s.claudeCode) && cfg.env.ELECTRON_RUN_AS_NODE === '1'
+    || /claude mcp add current --scope user -- .+ --mcp-bridge$/.test(s.claudeCode) && cfg.args[0] === '--mcp-bridge';
+  check(!s.connector && cmdOk, 'the setting is saved, and the setup command and config are ready to copy');
 
   // 6. the bundle for Claude's desktop app
   const out = await window.native.assistantSaveBundle(catalog());

@@ -102,3 +102,16 @@ returns such URLs in the Tauri app, and everything is same-origin. On Windows th
 appears as `http://current.localhost/...` (WebView2's form for custom schemes).
 Consequences: the page can read local files, as it could in Electron (it only ever runs the app's
 own code). Paths in self-tests stay real filesystem paths, so the suites run unchanged.
+
+## ADR-015: The connector bridge is written by hand, not with rmcp
+Status: accepted (2026-12-14), changes ADR-010
+Context: ADR-010 chose rmcp. The current rmcp (3.x) has its own typed messages, a newer protocol and
+task support; the equivalence bar (ADR-011) says connector messages match Current's exactly, and
+Claude's apps already speak to mcp/bridge.js's four protocol versions and its result shapes.
+Decision: `rust/app/src/connector.rs` implements the same MCP subset as bridge.js (initialize, ping,
+tools/list, prompts/list, prompts/get, tools/call with progress notes) with serde_json, over the same
+socket protocol. It runs as `current --mcp-bridge`, so Claude Code needs no Node. The `.mcpb` for Claude's
+desktop app still holds the Node `mcp/bridge.js` (Claude's app runs it with its own Node); both speak to
+the same socket. rmcp can replace the hand-written part later if it proves worth it.
+Consequences: no new dependencies; the Windows named pipe is open (the socket server and the bridge are
+Unix-socket code, `cfg(unix)`, until the Windows stage).

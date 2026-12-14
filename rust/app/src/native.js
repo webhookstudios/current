@@ -146,9 +146,9 @@
     captionsCancel: call('captions_cancel'),
     onCaptionsProgress: (cb) => { const un = listen('captions:progress', (e) => cb(e.payload)); return () => { un.then((f) => f()); }; },
     // stages 5 and 6: the Assistant and the connector
-    assistantGet: async () => ({ connector: false, running: false, lastUsed: null, claudeCode: '', mcpConfig: '' }),
-    assistantSet: notYet('The connector', 6),
-    assistantSaveBundle: notYet('The connector', 6),
+    assistantGet: call('assistant_get'),
+    assistantSet: call('assistant_set', ['change']),
+    assistantSaveBundle: call('assistant_save_bundle', ['catalog']),
     onAssistantCall: (cb) => { if (assistCall) assistCall.then((f) => f()); assistCall = listen('assistant:call', (e) => cb(e.payload)); },
     assistantResult: (id, out) => invoke('assistant_result', { id, out }),
     assistantReady: () => invoke('assistant_ready'),
@@ -171,6 +171,6 @@
     selftestWriteText: (file, text) => invoke('selftest_write_text', { file, text }),
     selftestFakeClaude: call('selftest_fake_claude', ['turns']),
     selftestFakeClaudeRequests: call('selftest_fake_claude_requests'),
-    selftestBridge: notYet('The connector bridge', 6),
+    selftestBridge: call('selftest_bridge', ['messages', 'env']),
   };
 })();

@@ -17,7 +17,7 @@ The original source (Electron) stays in the repository root as the reference unt
 | 3 | encoder.js → Rust: export, proxy and recording commands, bundled ffmpeg on all platforms | 008, 011 | commands done 2026-12-13 (`rust/app/src/encoder.rs`, argument tests against encoder.js); ffmpeg is found on PATH or next to the app, bundling comes with stage 7; smoke passes through a real export on Ubuntu; slow, see gaps |
 | 4 | Captions: whisper-cli runner and parser in Rust, bundled whisper-cli | 008 | commands done 2026-12-13 (`rust/app/src/captions.rs`: status, model download with SHA-256, transcribe, cancel, word parser with tests); captions and agent-tools suites ALL OK with the fake transcript; captions-real makes 30 captions on Ed Video Sample, 1 timing check open; whisper-cli bundling comes with stage 7 |
 | 5 | assistant.js → Rust: Claude API over HTTPS, keychain | 009 | done 2026-12-13 (`rust/app/src/assistant.rs`: keychain key, streaming Messages API with tools, Stop, plain-word errors, the page bridge `ask_page` that stage 6 reuses); panel suite ALL OK with the scripted Claude; SSE parser tested against a local server; not tried against the real API yet (needs the owner's key pasted once) |
-| 6 | mcp/bridge.js and the connector socket → Rust with rmcp; named pipe on Windows | 010 | open |
+| 6 | mcp/bridge.js and the connector socket → Rust; named pipe on Windows | 010, 015 | done for macOS and Linux 2026-12-14 (`rust/app/src/connector.rs`: socket server, `current --mcp-bridge`, settings, .mcpb bundle); connector suite ALL OK; hand-written instead of rmcp (ADR-015); Windows named pipe open |
 | 7 | Packaging: .dmg, .exe, .deb | 012 | open |
 | 8+ | Editor pieces into Rust, one at a time (music engine first, then renderer, …) | 001, 011 | open |
 
