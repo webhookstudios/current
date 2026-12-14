@@ -4,6 +4,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod assistant;
 mod captions;
 mod commands;
 mod encoder;
@@ -106,6 +107,16 @@ fn main() {
             commands::fs_cache_path,
             commands::voiceover_save,
             encoder::gst_check,
+            assistant::assistant_result,
+            assistant::assistant_ready,
+            assistant::assistant_key_status,
+            assistant::assistant_save_key,
+            assistant::assistant_remove_key,
+            assistant::assistant_panel_send,
+            assistant::assistant_panel_stop,
+            assistant::assistant_panel_reset,
+            assistant::selftest_fake_claude,
+            assistant::selftest_fake_claude_requests,
             captions::captions_status,
             captions::captions_download,
             captions::captions_transcribe,

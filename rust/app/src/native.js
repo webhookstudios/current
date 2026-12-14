@@ -86,6 +86,7 @@
     invoke('close_now');
   });
 
+  let assistCall = null, assistEv = null; // one listener each, as preload.js keeps
   window.native = {
     // stage 2: dialogs, files, brand kits, recent projects, app, window
     importMedia: call('dialog_import_media'),
@@ -146,18 +147,18 @@
     onCaptionsProgress: (cb) => { const un = listen('captions:progress', (e) => cb(e.payload)); return () => { un.then((f) => f()); }; },
     // stages 5 and 6: the Assistant and the connector
     assistantGet: async () => ({ connector: false, running: false, lastUsed: null, claudeCode: '', mcpConfig: '' }),
-    assistantSet: notYet('The Assistant', 5),
+    assistantSet: notYet('The connector', 6),
     assistantSaveBundle: notYet('The connector', 6),
-    onAssistantCall: () => {},
-    assistantResult: () => {},
-    assistantReady: () => {},
-    assistantKeyStatus: async () => ({ hasKey: false, hint: '', secure: true, backend: 'keychain' }),
-    assistantSaveKey: async () => ({ ok: false, message: 'The Assistant is not available in Current - Rust yet (stage 5).' }),
-    assistantRemoveKey: async () => true,
-    assistantPanelSend: notYet('The Assistant', 5),
-    assistantPanelStop: async () => {},
-    assistantPanelReset: async () => {},
-    onAssistantPanelEvent: () => {},
+    onAssistantCall: (cb) => { if (assistCall) assistCall.then((f) => f()); assistCall = listen('assistant:call', (e) => cb(e.payload)); },
+    assistantResult: (id, out) => invoke('assistant_result', { id, out }),
+    assistantReady: () => invoke('assistant_ready'),
+    assistantKeyStatus: call('assistant_key_status'),
+    assistantSaveKey: call('assistant_save_key', ['raw']),
+    assistantRemoveKey: call('assistant_remove_key'),
+    assistantPanelSend: call('assistant_panel_send', ['request']),
+    assistantPanelStop: call('assistant_panel_stop'),
+    assistantPanelReset: call('assistant_panel_reset'),
+    onAssistantPanelEvent: (cb) => { if (assistEv) assistEv.then((f) => f()); assistEv = listen('assistant:panelEvent', (e) => cb(e.payload)); },
 
     // self-tests
     selftestCapture: (file) => invoke('selftest_capture', { file }),
@@ -168,8 +169,8 @@
     },
     selftestDone: (code) => invoke('selftest_done', { code: code || 0 }),
     selftestWriteText: (file, text) => invoke('selftest_write_text', { file, text }),
-    selftestFakeClaude: notYet('The fake Claude for tests', 5),
-    selftestFakeClaudeRequests: notYet('The fake Claude for tests', 5),
+    selftestFakeClaude: call('selftest_fake_claude', ['turns']),
+    selftestFakeClaudeRequests: call('selftest_fake_claude_requests'),
     selftestBridge: notYet('The connector bridge', 6),
   };
 })();
