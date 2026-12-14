@@ -6,6 +6,8 @@ name: Build
 on:
   push:
     tags: ["v*"]
+    branches: ["**"]
+    paths: ["rust/**", "src/**", "scripts/**", "data/**", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
