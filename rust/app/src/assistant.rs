@@ -877,9 +877,28 @@ mod tests {
         let seen2 = seen.clone();
         std::thread::spawn(move || {
             let (mut c, _) = listener.accept().unwrap();
-            let mut buf = vec![0u8; 65536];
-            let n = c.read(&mut buf).unwrap();
-            *seen2.lock().unwrap() = String::from_utf8_lossy(&buf[..n]).to_lowercase();
+            // Headers and body can arrive separately. Closing with unread
+            // request bytes can reset the connection on Windows.
+            let mut reader = std::io::BufReader::new(&c);
+            let mut headers = String::new();
+            while !headers.ends_with("\r\n\r\n") {
+                assert!(reader.read_line(&mut headers).unwrap() > 0);
+            }
+            let headers = headers.to_ascii_lowercase();
+            let length: usize = headers
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(&body).unwrap()["stream"],
+                true
+            );
+            *seen2.lock().unwrap() = headers;
             let head = format!(
                 "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
                 sse.len()
@@ -894,8 +913,7 @@ mod tests {
         let f = stream_message("sk-ant-test", &params, &AtomicBool::new(false), &mut |d| {
             text.push_str(d)
         })
-        .ok()
-        .unwrap();
+        .unwrap_or_else(|e| panic!("Streaming failed ({}): {}", e.status, e.message));
         assert_eq!(text, "Adding it.");
         assert_eq!(f.stop_reason, "tool_use");
         assert_eq!(f.content.len(), 3);
