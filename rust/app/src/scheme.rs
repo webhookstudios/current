@@ -65,7 +65,18 @@ fn native_call(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
             })
             .unwrap_or_default()
     };
+    if call == "decode-frame" {
+        return match crate::decoder::frame(req.body()) {
+            Ok(bytes) => Response::builder()
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .header(header::CACHE_CONTROL, "no-store")
+                .body(bytes)
+                .unwrap(),
+            Err(e) => plain(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        };
+    }
     let result = match call {
+        "decode-close" => crate::decoder::close(arg("id")),
         "cache-write" => crate::commands::cache_write(&arg("name"), req.body()),
         "voiceover-save" => crate::commands::save_voiceover(req.body()),
         "export-audio" => crate::encoder::export_audio(req.body()),

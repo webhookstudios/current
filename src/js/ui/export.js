@@ -1,4 +1,4 @@
-// Export: settings dialog, offline audio mixdown, frame-by-frame render piped to GStreamer.
+// Export: settings dialog, offline audio mixdown, frame-by-frame render piped to the native encoder.
 import { h, icon, fmtTime, fmtBytes, clamp, nextFrame } from '../util.js';
 import { ducks, duckCurve } from '../engine/duck.js';
 import { store, projectDuration, mediaById } from '../state.js';
@@ -6,7 +6,7 @@ import { app } from '../actions.js';
 import { modal, toast } from './widgets.js';
 import { decodeFile, buildChain, encodeWav } from '../engine/audio.js';
 import { playPath } from '../engine/media.js';
-import { sortedByTrack } from '../engine/scene.js';
+import { sortedByTrack, sourceTime, visualStack } from '../engine/scene.js';
 import { captionClips, captionsSrt, CAPTION_MODES, captionMode } from './captions.js';
 
 const FORMATS = [
@@ -71,7 +71,45 @@ export function openExport() {
   });
 }
 
-async function run(o) {
+// The decoder advances once per output tick. A transition may need two
+// independent positions in the same file, so key streams by clip, not path.
+class ExportFrames {
+  frames = new Map();
+
+  source = (c) => this.frames.get(c.id) || app.player.source(c);
+
+  async releaseExcept(active) {
+    for (const id of this.frames.keys()) {
+      if (active?.has(id)) continue;
+      this.frames.delete(id);
+      await window.native.decodeClose(id);
+    }
+  }
+
+  async prepare(p, byTrack, index, fps) {
+    const t = index / fps;
+    if (!window.native.decodeFrame) return app.player.prepareExact(t);
+    const active = new Map();
+    for (const { state } of visualStack(p, t, byTrack)) {
+      for (const c of [state.a, state.b]) if (c?.type === 'video') active.set(c.id, c);
+    }
+    await this.releaseExcept(active);
+    for (const [id, c] of active) {
+      const m = mediaById(c.mediaId);
+      if (!m?.width || !m.height) throw new Error('Missing video metadata for ' + (m?.name || id));
+      const time = sourceTime(c, t, m.duration);
+      // Hold the boundary frame while a transition extends past the media.
+      if (this.frames.get(id)?.time === time) continue;
+      const el = await window.native.decodeFrame({
+        id, path: m.path || playPath(m), width: m.width, height: m.height,
+        time, rate: fps / (c.speed || 1), index,
+      });
+      this.frames.set(id, { el, w: m.width, h: m.height, time });
+    }
+  }
+}
+
+export async function run(o) {
   const p = store.project;
   const dur = projectDuration();
   const total = Math.max(1, Math.round(dur * o.fps));
@@ -87,6 +125,7 @@ async function run(o) {
     body: h('div.exp-progress', h('div.exp-thumb', { style: { aspectRatio: `${o.width}/${o.height}`, maxHeight: '300px' } }, preview), pct, h('div.progress', bar), info),
     actions: [{ label: 'Cancel', run: async () => { cancelled = true; await window.native.exportCancel(); } }],
   });
+  const frames = new ExportFrames();
   const player = app.player;
   const comp = app.compositor;
   player.suspended = true;
@@ -107,9 +146,9 @@ async function run(o) {
       for (let i = 0; i < total; i++) {
         if (cancelled) throw new Error('cancelled');
         const t = i / o.fps;
-        await player.prepareExact(t);
+        await frames.prepare(p, byTrack, i, o.fps);
         comp.setSize(o.width, o.height);
-        comp.render(p, t, player.source, { byTrack, offscreen: true, keepTextures: true, skip: o.captions === 'file' ? (c) => c.caption : null });
+        comp.render(p, t, frames.source, { byTrack, offscreen: true, keepTextures: true, skip: o.captions === 'file' ? (c) => c.caption : null });
         comp.readPixels(px);
         await window.native.exportFrame(px);
         if (i % 15 === 0) {
@@ -148,6 +187,7 @@ async function run(o) {
     if (e.message !== 'cancelled') modal({ title: 'Export failed', body: h('div.hint', { style: { width: '480px', whiteSpace: 'pre-wrap', userSelect: 'text' } }, e.message), actions: [{ label: 'OK', primary: true, run: (c) => c() }] });
     else toast('Export cancelled');
   } finally {
+    await frames.releaseExcept().catch(console.warn);
     player.suspended = false;
     player.muteAll(false);
     player.seek(store.time);

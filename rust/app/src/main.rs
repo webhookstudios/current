@@ -8,6 +8,7 @@ mod assistant;
 mod captions;
 mod commands;
 mod connector;
+mod decoder;
 mod encoder;
 mod local_models;
 mod menus;
@@ -94,7 +95,13 @@ fn main() {
         .manage(Launch { selftest })
         .manage(AllowClose(AtomicBool::new(false)))
         .manage(menus::Popup::default())
-        .register_uri_scheme_protocol("current", |_ctx, req| scheme::handle(&req))
+        .register_asynchronous_uri_scheme_protocol("current", |_ctx, req, responder| {
+            if req.uri().path() == "/__native/decode-frame" {
+                tauri::async_runtime::spawn_blocking(move || responder.respond(scheme::handle(&req)));
+            } else {
+                responder.respond(scheme::handle(&req));
+            }
+        })
         .on_menu_event(|app, e| menus::on_event(app, e.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             commands::dialog_import_media,
@@ -215,6 +222,7 @@ fn main() {
     match app {
         Ok(app) => app.run(|_, event| {
             if let tauri::RunEvent::Exit = event {
+                decoder::clear();
                 connector::shutdown();
             }
         }),

@@ -176,6 +176,12 @@
       if (o.audioWav) { o.audioPath = await post('export-audio', o.audioWav); delete o.audioWav; }
       return invoke('export_start', { opts: o });
     },
+    decodeFrame: async (opts) => {
+      const r = await fetch(SCHEME + '/__native/decode-frame', { method: 'POST', body: JSON.stringify(opts) });
+      if (!r.ok) throw new Error(await r.text());
+      return new ImageData(new Uint8ClampedArray(await r.arrayBuffer()), opts.width, opts.height);
+    },
+    decodeClose: (id) => post('decode-close', new Uint8Array(1), '?id=' + encodeURIComponent(id)),
     exportFrame: (data) => post('export-frame', data),
     exportFinish: call('export_finish'),
     exportCancel: call('export_cancel'),

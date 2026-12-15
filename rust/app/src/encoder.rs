@@ -55,7 +55,7 @@ pub fn ffmpeg_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("ffmpeg"))
 }
 
-fn ffmpeg() -> Command {
+pub(crate) fn ffmpeg() -> Command {
     #[allow(unused_mut)]
     let mut c = Command::new(ffmpeg_path());
     #[cfg(windows)]
@@ -346,6 +346,7 @@ pub fn export_audio(bytes: &[u8]) -> Res<String> {
 
 #[tauri::command]
 pub async fn export_start(opts: Value) -> Res<bool> {
+    crate::decoder::clear();
     let opts: ExportOpts = serde_json::from_value(opts).map_err(err)?;
     let args = export_args(
         &opts,
@@ -404,6 +405,7 @@ pub fn export_frame(bytes: &[u8]) -> Res<String> {
 
 #[tauri::command]
 pub async fn export_finish() -> Res<Value> {
+    crate::decoder::clear();
     tauri::async_runtime::spawn_blocking(|| {
         let mut j = lock(job_slot())
             .take()
@@ -433,6 +435,7 @@ pub async fn export_finish() -> Res<Value> {
 
 #[tauri::command]
 pub async fn export_cancel() -> bool {
+    crate::decoder::clear();
     cancel_job(&mut lock(job_slot()));
     true
 }
