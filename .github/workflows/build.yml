@@ -156,7 +156,11 @@ jobs:
           Invoke-WebRequest https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip -OutFile tmp/ffmpeg.zip
           Expand-Archive tmp/ffmpeg.zip tmp/ffmpeg
           Copy-Item (Get-ChildItem tmp/ffmpeg -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName rust/app/binaries/ffmpeg-x86_64-pc-windows-msvc.exe
-          gh release download v1.9.5 -R ggml-org/whisper.cpp -p whisper-bin-x64.zip -D tmp
+          # b5454 is the binary release of v1.9.5 (same source commit).
+          gh release download b5454 -R ggml-org/whisper.cpp -p whisper-bin-x64.zip -D tmp
+          if ((Get-FileHash tmp/whisper-bin-x64.zip -Algorithm SHA256).Hash -ne '6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb') {
+            throw 'Unexpected whisper.cpp archive checksum'
+          }
           Expand-Archive tmp/whisper-bin-x64.zip tmp/whisper
           $cli = Get-ChildItem tmp/whisper -Recurse -Filter whisper-cli.exe | Select-Object -First 1
           Copy-Item $cli.FullName rust/app/binaries/whisper-cli-x86_64-pc-windows-msvc.exe
