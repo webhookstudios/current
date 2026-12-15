@@ -78,7 +78,8 @@ jobs:
       contents: write
     # One universal app (Apple Silicon + Intel), built on the current Mac image. The .dmg is ad-hoc
     # signed (not notarized): the first open needs a right-click > Open until an Apple Developer ID is used.
-    runs-on: macos-latest
+    # Avoid hosted arm64 capacity timeouts. Both targets are still built below.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
