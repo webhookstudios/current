@@ -716,8 +716,10 @@ version = "2.0.0"
 dependencies = [
  "chrono",
  "dirs",
+ "gtk",
  "keyring",
  "mime_guess",
+ "objc2",
  "percent-encoding",
  "serde",
  "serde_json",
@@ -727,6 +729,8 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "ureq",
+ "webkit2gtk",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Current records narration for voiceovers and screen recordings.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Current adds your webcam as a separate clip in a screen recording.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Current records the screen or window you select for your project.</string>
+</dict></plist>

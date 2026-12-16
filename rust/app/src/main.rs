@@ -11,6 +11,7 @@ mod connector;
 mod decoder;
 mod encoder;
 mod local_models;
+mod media_access;
 mod menus;
 mod paths;
 mod providers;
@@ -105,6 +106,8 @@ fn main() {
         .on_menu_event(|app, e| menus::on_event(app, e.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             commands::dialog_import_media,
+            media_access::media_access,
+            media_access::open_privacy,
             commands::dialog_open_project,
             commands::dialog_save_project,
             commands::dialog_export_path,
@@ -205,6 +208,8 @@ fn main() {
                 b = b.background_color(tauri::window::Color(0x15, 0x16, 0x1a, 0xff));
             }
             let w = b.build()?;
+            #[cfg(target_os = "linux")]
+            media_access::configure(&w, app.state::<Launch>().selftest.is_some() && std::env::args().any(|s|s=="--use-fake-device-for-media-stream"))?;
             let handle = app.handle().clone();
             w.on_window_event(move |e| {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = e

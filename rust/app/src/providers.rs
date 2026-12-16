@@ -264,7 +264,15 @@ pub fn to_messages(system: &Value, messages: &[Value], vision: bool) -> Vec<Valu
                             if images.len() == 1 { "s" } else { "" }
                         ));
                         for i in images {
-                            pictures.push(json!({ "type": "image_url", "image_url": { "url": format!("data:{};base64,{}", i["mediaType"].as_str().unwrap_or("image/jpeg"), i["data"].as_str().unwrap_or("")) } }));
+                            // Assistant tool results wrap the encoded image in source.
+                            let image = i.get("source").unwrap_or(&i);
+                            let mime = image["media_type"]
+                                .as_str()
+                                .or_else(|| image["mediaType"].as_str())
+                                .unwrap_or("image/jpeg");
+                            if let Some(data) = image["data"].as_str().filter(|s| !s.is_empty()) {
+                                pictures.push(json!({ "type": "image_url", "image_url": { "url": format!("data:{mime};base64,{data}") } }));
+                            }
                         }
                     }
                     out.push(json!({ "role": "tool", "tool_call_id": b["tool_use_id"], "content": body }));
@@ -434,7 +442,7 @@ mod tests {
         let msgs = vec![
             json!({ "role": "user", "content": "look" }),
             json!({ "role": "assistant", "content": [{ "type": "tool_use", "id": "t1", "name": "view_frame", "input": { "time": 1 }, "extra_content": { "google": { "thought_signature": "sig" } } }] }),
-            json!({ "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": [{ "type": "text", "text": "ok" }, { "type": "image", "data": "AA", "mediaType": "image/png" }] }] }),
+            json!({ "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": [{ "type": "text", "text": "ok" }, { "type": "image", "source": { "type":"base64", "data": "AA", "media_type": "image/png" } }] }] }),
         ];
         let m = to_messages(&system, &msgs, true);
         assert_eq!(

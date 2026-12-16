@@ -164,8 +164,8 @@
     onMenuEdit: () => {},
     onMenuSettings: (cb) => { listen('menu:settings', () => cb()); },
     // privacy prompts: WebKit asks for the camera and microphone itself; screen recording comes with stage 3
-    mediaAccess: async () => 'granted',
-    openPrivacy: async () => {},
+    mediaAccess: call('media_access', ['kind']),
+    openPrivacy: call('open_privacy', ['kind']),
     onScreenPick: () => {},
 
     // stage 3: export, proxies, recording clean-up (bundled ffmpeg)

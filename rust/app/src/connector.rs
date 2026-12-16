@@ -69,14 +69,22 @@ fn settings() -> Map<String, Value> {
 
 // ---------- the bridge (Claude's apps start it: `current --mcp-bridge`) ----------
 
+#[cfg(windows)]
+mod pipe;
+#[cfg(windows)]
+type Connection = std::fs::File;
 #[cfg(unix)]
+type Connection = std::os::unix::net::UnixStream;
+
 fn ask(
     message: Value,
     timeout: Duration,
     beat: Option<(Duration, &dyn Fn())>,
 ) -> Result<Value, String> {
-    use std::os::unix::net::UnixStream;
-    let mut sock = UnixStream::connect(socket_path()).map_err(|_| NOT_OPEN.to_string())?;
+    #[cfg(windows)]
+    let mut sock = pipe::client().map_err(|_| NOT_OPEN.to_string())?;
+    #[cfg(unix)]
+    let mut sock = Connection::connect(socket_path()).map_err(|_| NOT_OPEN.to_string())?;
     let mut msg = json!({ "id": 1 });
     if let (Some(m), Some(o)) = (msg.as_object_mut(), message.as_object()) {
         m.extend(o.clone());
@@ -86,12 +94,21 @@ fn ask(
     let tick = beat.map_or(Duration::from_millis(250), |b| {
         b.0.min(Duration::from_millis(250))
     });
+    #[cfg(unix)]
     sock.set_read_timeout(Some(tick)).map_err(err)?;
     let (start, mut last_beat) = (Instant::now(), Instant::now());
     let mut buf: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 65536];
     loop {
-        match sock.read(&mut chunk) {
+        #[cfg(windows)]
+        let read = match pipe::ready(&sock, tick) {
+            Ok(true) => sock.read(&mut chunk),
+            Ok(false) => Err(std::io::ErrorKind::WouldBlock.into()),
+            Err(e) => Err(e),
+        };
+        #[cfg(unix)]
+        let read = sock.read(&mut chunk);
+        match read {
             Ok(0) => return Err(NOT_OPEN.into()),
             Ok(n) => {
                 buf.extend_from_slice(&chunk[..n]);
@@ -117,11 +134,6 @@ fn ask(
             f();
         }
     }
-}
-
-#[cfg(not(unix))]
-fn ask(_: Value, _: Duration, _: Option<(Duration, &dyn Fn())>) -> Result<Value, String> {
-    Err(NOT_OPEN.into()) // the Windows named pipe comes with the Windows stage
 }
 
 fn catalog() -> Value {
@@ -377,7 +389,7 @@ fn start_connector() {
             match listener.accept() {
                 Ok((stream, _)) => {
                     let app = app.clone();
-                    std::thread::spawn(move || serve(&app, stream));
+                    std::thread::spawn(move || serve(&app, stream, generation));
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(60)),
             }
@@ -385,8 +397,8 @@ fn start_connector() {
     });
 }
 
-#[cfg(unix)]
-fn serve(app: &AppHandle<Wry>, stream: std::os::unix::net::UnixStream) {
+fn serve(app: &AppHandle<Wry>, stream: Connection, generation: u64) {
+    #[cfg(unix)]
     let _ = stream.set_nonblocking(false);
     let Ok(writer) = stream.try_clone() else {
         return;
@@ -399,6 +411,9 @@ fn serve(app: &AppHandle<Wry>, stream: std::os::unix::net::UnixStream) {
         };
         let (app, writer) = (app.clone(), writer.clone());
         std::thread::spawn(move || {
+            if !RUNNING.load(Ordering::SeqCst) || GENERATION.load(Ordering::SeqCst) != generation {
+                return;
+            }
             let method = msg["method"].as_str().unwrap_or("");
             if method == "call" {
                 LAST_USED.store(now_ms(), Ordering::SeqCst);
@@ -425,12 +440,57 @@ fn serve(app: &AppHandle<Wry>, stream: std::os::unix::net::UnixStream) {
     }
 }
 
-#[cfg(not(unix))]
-fn start_connector() {} // the Windows named pipe comes with the Windows stage
+#[cfg(windows)]
+fn start_connector() {
+    let Some(app) = APP.get().cloned() else {
+        return;
+    };
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let mut listener = match pipe::listen(true) {
+        Ok(file) => file,
+        Err(e) => {
+            eprintln!("[assistant] {e}");
+            RUNNING.store(false, Ordering::SeqCst);
+            return;
+        }
+    };
+    std::thread::spawn(move || {
+        while RUNNING.load(Ordering::SeqCst) && GENERATION.load(Ordering::SeqCst) == generation {
+            let connected = match pipe::accept(&listener) {
+                Ok(false) => {
+                    std::thread::sleep(Duration::from_millis(20));
+                    continue;
+                }
+                Ok(true) => true,
+                Err(_) => false,
+            };
+            // Open the next instance before handing this one to the worker.
+            let next = match pipe::listen(false) {
+                Ok(file) => file,
+                Err(e) => {
+                    eprintln!("[assistant] {e}");
+                    if GENERATION.load(Ordering::SeqCst) == generation {
+                        RUNNING.store(false, Ordering::SeqCst);
+                    }
+                    return;
+                }
+            };
+            let stream = std::mem::replace(&mut listener, next);
+            if connected {
+                let app = app.clone();
+                std::thread::spawn(move || serve(&app, stream, generation));
+            }
+        }
+    });
+}
 
 fn stop_connector() {
     if RUNNING.swap(false, Ordering::SeqCst) {
         GENERATION.fetch_add(1, Ordering::SeqCst);
+        #[cfg(unix)]
         let _ = std::fs::remove_file(socket_path());
     }
 }

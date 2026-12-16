@@ -115,7 +115,8 @@ impl Stream {
     }
 
     fn matches(&self, r: &Request) -> bool {
-        self.next == r.index
+        r.index >= self.next
+            && r.index - self.next <= 8
             && self.rate == r.rate
             && self.size == (r.width, r.height)
             && self.path == r.path
@@ -140,7 +141,16 @@ pub fn frame(body: &[u8]) -> Result<Vec<u8>, String> {
         streams.insert(r.id.clone(), Stream::open(&r)?);
     }
     let stream = streams.get_mut(&r.id).unwrap();
-    match stream.frames.recv_timeout(Duration::from_secs(15)) {
+    // A busy preview can skip a few output ticks. Drain those pictures rather
+    // than restarting FFmpeg at every dropped tick. Export is always sequential.
+    let frames = r.index - stream.next + 1;
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    let result = (0..frames).try_fold(Vec::new(), |_, _| {
+        stream
+            .frames
+            .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+    });
+    match result {
         Ok(bytes) => {
             stream.next = r.index.saturating_add(1);
             Ok(bytes)
