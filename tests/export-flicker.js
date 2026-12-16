@@ -25,7 +25,7 @@ try {
     const lum = [];
     for (let i = 0; i < n; i++) {
       const t = t0 + i / fps;
-      const byTrack = await player.prepareExact(t);
+      const byTrack = await player.prepareExact(t, fps);
       comp.setSize(W, H);
       comp.render(p, t, player.source, { byTrack, offscreen: mode === 'always-offscreen' ? true : (i % 15) !== 0, keepTextures: true });
       comp.readPixels(px);

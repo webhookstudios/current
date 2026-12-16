@@ -160,6 +160,7 @@ fn main() {
             commands::recent_list,
             commands::recent_add,
             commands::recent_remove,
+            menus::menu_edit_text,
             menus::menu_set_app,
             menus::menu_popup,
             selftest::selftest_log,

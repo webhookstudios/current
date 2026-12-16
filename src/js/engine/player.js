@@ -3,7 +3,7 @@
 import { store, mediaById, projectDuration } from '../state.js';
 import { fileUrl } from '../util.js';
 import { visualStack, sortedByTrack, audibleAt, sourceTime, clipGain } from './scene.js';
-import { buildChain } from './audio.js';
+import { buildChain, decodeFile } from './audio.js';
 import { duckGain } from './duck.js';
 import { images, playPath } from './media.js';
 
@@ -17,6 +17,10 @@ export class Player {
     this.master.connect(this.analyser);
     this.analyser.connect(this.actx.destination);
     this.els = new Map(); // clipId -> entry
+    this.previewSerial = 0;
+    this.preview = new Map();
+    this.exact = new Map();
+    this.exactTimers = new Map();
     this.raf = 0;
     this.renderQueued = false;
     this.scale = 0.5;
@@ -59,12 +63,19 @@ export class Player {
     if (sound) {
       try { e.node = this.actx.createMediaElementSource(sound); } catch { e.node = null; }
     }
+    // WebKitGTK can stall the media clock after a seek. Share the decoded
+    // waveform buffer with Web Audio rather than seeking the audio track on
+    // every preview tick. The element remains available for pitch correction.
+    if (window.native.decodeFrame && /Linux/.test(navigator.userAgent) && m.hasAudio !== false) {
+      decodeFile(soundPath || srcPath).then(buffer => { e.buffer = buffer; });
+    }
     this.els.set(c.id, e);
     return e;
   }
   dropEntry(id) {
     const e = this.els.get(id);
     if (!e) return;
+    this.stopBuffer(e);
     for (const el of [e.v, e.a]) if (el) { el.pause(); el.removeAttribute('src'); el.load(); }
     try { e.node?.disconnect(); } catch { /* */ }
     e.chain?.dispose();
@@ -78,9 +89,84 @@ export class Player {
     e.fxKey = key;
     try { e.node?.disconnect(); } catch { /* */ }
     e.chain?.dispose();
+    this.stopBuffer(e);
     e.chain = buildChain(this.actx, c.audioFx);
     e.node?.connect(e.chain.input);
     e.chain.output.connect(e.gain);
+  }
+
+  stopBuffer(e) {
+    if (!e.playhead) return;
+    e.playhead.source.stop();
+    e.playhead.source.disconnect();
+    e.playhead = null;
+  }
+
+  syncBuffer(e, want) {
+    const now = this.actx.currentTime;
+    if (e.playhead && Math.abs(now - e.playhead.origin - want) < 0.09) return;
+    this.stopBuffer(e);
+    if (want >= e.buffer.duration) return;
+    const source = this.actx.createBufferSource();
+    source.buffer = e.buffer;
+    source.connect(e.chain.input);
+    source.start(now, want);
+    e.playhead = { source, origin: now - want };
+  }
+
+  // One outstanding decode per visible clip. Animation ticks never queue
+  // behind FFmpeg. When a result arrives, request the newest position next.
+  previewAt(t, byTrack) {
+    if (!window.native.decodeFrame || this.suspended) return;
+    const active = new Set();
+    const p = store.project;
+    const fps = store.playing ? Math.min(30, p.fps || 30) : p.fps || 30;
+    const index = Math.max(0, Math.floor(t * fps));
+    for (const { state } of visualStack(p, t, byTrack)) {
+      for (const c of [state.a, state.b]) {
+        if (c?.type !== 'video' || active.has(c.id)) continue;
+        const m = mediaById(c.mediaId);
+        if (!m?.width || !m.height) continue;
+        active.add(c.id);
+        const time = sourceTime(c, index / fps, m.duration);
+        const scale = Math.min(1, Math.max(p.width * this.scale / m.width, p.height * this.scale / m.height));
+        const width = Math.max(1, Math.round(m.width * scale));
+        const height = Math.max(1, Math.round(m.height * scale));
+        const path = playPath(m);
+        let slot = this.preview.get(c.id);
+        if (!slot || slot.path !== path || slot.width !== width || slot.height !== height) {
+          this.releasePreview(c.id);
+          slot = { path, width, height, id: 'preview-' + c.id + '-' + (++this.previewSerial) };
+          this.preview.set(c.id, slot);
+        }
+        slot.want = time;
+        if (slot.pending || slot.failed || slot.frame?.time === time) continue;
+        clearTimeout(slot.idle);
+        slot.pending = true;
+        window.native.decodeFrame({ id: slot.id, path, width, height, index, time, rate: fps / (c.speed || 1) })
+          .then(el => {
+            if (this.preview.get(c.id) !== slot) return;
+            slot.frame = { el, w: m.width, h: m.height, time };
+            if (!store.playing) this.requestRender();
+          }).catch(err => {
+            slot.failed = true;
+            console.warn('Using the media element for preview:', String(err));
+          }).finally(() => {
+            slot.pending = false;
+            if (this.preview.get(c.id) !== slot) window.native.decodeClose(slot.id).catch(console.warn);
+            else slot.idle = setTimeout(() => window.native.decodeClose(slot.id).catch(console.warn), 1200);
+          });
+      }
+    }
+    for (const id of this.preview.keys()) if (!active.has(id)) this.releasePreview(id);
+  }
+
+  releasePreview(id) {
+    const slot = this.preview.get(id);
+    if (!slot) return;
+    this.preview.delete(id);
+    clearTimeout(slot.idle);
+    if (!slot.pending) window.native.decodeClose(slot.id).catch(console.warn);
   }
 
   // Frame source for the compositor.
@@ -89,6 +175,10 @@ export class Player {
       const img = images.get(c.mediaId);
       return img ? { el: img, w: img.naturalWidth, h: img.naturalHeight } : null;
     }
+    const exact = this.exact.get(c.id);
+    if (exact) return exact;
+    const slot = this.preview.get(c.id);
+    if (!slot?.failed && slot?.frame && Math.abs(slot.frame.time - slot.want) <= (store.playing ? 0.25 * (c.speed || 1) : 0.00001)) return slot.frame;
     const e = this.els.get(c.id) || this.entry(c);
     if (!e?.v || e.v.readyState < 2) return e?.lastOk ? { el: e.v, w: e.v.videoWidth, h: e.v.videoHeight } : null;
     e.lastOk = true;
@@ -108,9 +198,11 @@ export class Player {
 
   sync(t, playing) {
     const { set, byTrack } = this.needed(t, playing ? 2 : 0);
+    this.exact.clear();
+    this.previewAt(t, byTrack);
     const muted = new Set(store.project.tracks.filter((tr) => tr.muted).map((tr) => tr.id));
     for (const [id, e] of this.els) {
-      if (!set.has(id)) { e.v?.pause(); e.a?.pause(); if (!store.project.clips.some((c) => c.id === id)) this.dropEntry(id); }
+      if (!set.has(id)) { this.stopBuffer(e); e.v?.pause(); e.a?.pause(); if (!store.project.clips.some((c) => c.id === id)) this.dropEntry(id); }
     }
     for (const c of set.values()) {
       const e = this.entry(c);
@@ -121,11 +213,20 @@ export class Player {
       const want = sourceTime(c, upcoming ? c.start : t, m?.duration);
       const g = upcoming || muted.has(c.trackId) ? 0 : clipGain(c, t) * duckGain(c, t);
       e.gain.gain.setTargetAtTime(g, this.actx.currentTime, 0.012);
+      if (playing && !upcoming && e.buffer && (c.speed || 1) === 1 &&
+          this.actx.state === 'running' && (!e.v || (this.preview.get(c.id)?.frame && !this.preview.get(c.id).failed))) {
+        if (!e.playhead) { e.v?.pause(); e.a?.pause(); }
+        this.syncBuffer(e, want);
+        continue;
+      }
+      this.stopBuffer(e);
       for (const el of [e.v, e.a]) {
         if (!el) continue;
         const rate = c.speed || 1;
         if (el.playbackRate !== rate) el.playbackRate = rate;
         if (playing && !upcoming) {
+          // Let WebKit finish the previous seek before asking for another.
+          if (el.seeking) continue;
           if (el.paused) { if (Math.abs(el.currentTime - want) > 0.05) el.currentTime = want; el.play().catch(() => {}); }
           else if (Math.abs(el.currentTime - want) > 0.2 * rate) el.currentTime = want;
         } else {
@@ -169,7 +270,7 @@ export class Player {
     store.playing = false;
     this.openEnded = false;
     cancelAnimationFrame(this.raf);
-    for (const e of this.els.values()) { e.v?.pause(); e.a?.pause(); }
+    for (const e of this.els.values()) { this.stopBuffer(e); e.v?.pause(); e.a?.pause(); }
     store.emit('play', false);
     this.seek(store.time);
   }
@@ -205,8 +306,31 @@ export class Player {
 
   // ---------- export support ----------
   // Seek every element needed at t to the exact frame and wait for it.
-  async prepareExact(t) {
+  async prepareExact(t, fps = store.project.fps || 30) {
     const { set, byTrack } = this.needed(t);
+    this.exact.clear();
+    if (window.native.decodeFrame) {
+      const frames = new Map();
+      for (const { state } of visualStack(store.project, t, byTrack)) {
+        for (const c of [state.a, state.b]) {
+          if (c?.type !== 'video' || frames.has(c.id)) continue;
+          const m = mediaById(c.mediaId);
+          if (!m?.width || !m.height) continue;
+          const id = 'exact-' + c.id;
+          const time = sourceTime(c, t, m.duration);
+          const el = await window.native.decodeFrame({ id, path: playPath(m), width: m.width, height: m.height,
+            time, index: Math.round(t * fps), rate: fps / (c.speed || 1) });
+          frames.set(c.id, { el, w: m.width, h: m.height, time });
+          clearTimeout(this.exactTimers.get(id));
+          this.exactTimers.set(id, setTimeout(() => {
+            this.exactTimers.delete(id);
+            window.native.decodeClose(id).catch(console.warn);
+          }, 1000));
+        }
+      }
+      this.exact = frames;
+      return byTrack;
+    }
     const waits = [];
     for (const c of set.values()) {
       if (c.type !== 'video') continue;

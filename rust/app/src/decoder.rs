@@ -47,18 +47,15 @@ impl Stream {
         {
             return Err("Invalid export video source or dimensions".into());
         }
-        // Seek slightly early so a cut between frames still has the preceding
-        // picture. Round timestamps up to the first tick on which they are due.
+        // Keep pictures between the previous keyframe and the requested time
+        // for the fps filter. This avoids decoding a second of extra preroll
+        // on each seek, while retaining the picture covering a cut.
         // Include a two-microsecond tolerance for AVTB conversion. Without
         // it 30 -> 60 fps can alternate three copies and one copy of a frame.
         // Pad the last picture when the audio track outlasts the video.
-        let seek = (r.time - 1.).max(0.);
         let filter = format!(
-            "tpad=stop_mode=clone:stop=-1,settb=AVTB,setpts=PTS-{:.6}/TB,fps={:.9}:start_time=0:round=up,scale={}:{}",
-            r.time - seek + 0.000002,
-            r.rate,
-            r.width,
-            r.height
+            "tpad=stop_mode=clone:stop=-1,settb=AVTB,setpts=PTS-2,fps={:.9}:start_time=0:round=up,scale={}:{}",
+            r.rate, r.width, r.height
         );
         let mut child = crate::encoder::ffmpeg()
             .args([
@@ -67,8 +64,9 @@ impl Stream {
                 "error",
                 "-protocol_whitelist",
                 "file,pipe",
+                "-noaccurate_seek",
                 "-ss",
-                &seek.to_string(),
+                &r.time.to_string(),
                 "-threads",
                 "2",
                 "-i",
@@ -116,7 +114,7 @@ impl Stream {
 
     fn matches(&self, r: &Request) -> bool {
         r.index >= self.next
-            && r.index - self.next <= 8
+            && r.index - self.next <= 24
             && self.rate == r.rate
             && self.size == (r.width, r.height)
             && self.path == r.path

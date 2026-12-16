@@ -61,8 +61,17 @@ fn build_items<R: Runtime>(
         }
         let label = it.label.clone().unwrap_or_default();
         if let Some(op) = &it.edit {
-            // text commands go to the system: they act on the focused text box; with no text box
-            // focused the editor's own key handler has already acted on clips
+            // Page-defined Edit actions have two destinations. The page knows
+            // whether focus is in text or on the timeline. Keep the startup
+            // menu native until it has registered the handlers.
+            if let Some(id) = it.id {
+                let mut item = MenuItemBuilder::with_id(format!("edit:{op}:{id}"), &label);
+                if let Some(key) = it.kbd.as_deref().and_then(accel) {
+                    item = item.accelerator(key);
+                }
+                out.push(Box::new(item.build(app)?));
+                continue;
+            }
             let l = Some(label.as_str());
             let p = match op.as_str() {
                 "undo" => PredefinedMenuItem::undo(app, l)?,
@@ -207,6 +216,10 @@ pub fn set_app_menu<R: Runtime>(
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
     if let Some(n) = id.strip_prefix("run:") {
         let _ = app.emit("menu:run", n.parse::<u32>().unwrap_or(0));
+    } else if let Some((op, index)) = id.strip_prefix("edit:").and_then(|s| s.split_once(':'))
+        && let Ok(index) = index.parse::<u32>()
+    {
+        let _ = app.emit("menu:edit", (op, index));
     } else if id == "settings" {
         let _ = app.emit("menu:settings", ());
     } else if let Some(n) = id.strip_prefix("pop:")
@@ -272,4 +285,42 @@ pub async fn menu_popup<R: Runtime>(
     }
     drop(tx);
     Ok(chosen)
+}
+
+/// Send text operations through AppKit's responder chain on the main thread.
+/// This preserves native clipboard and undo handling in WKWebView text fields.
+#[tauri::command]
+pub fn menu_edit_text<R: Runtime>(app: AppHandle<R>, op: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::{
+            class, msg_send,
+            runtime::{AnyObject, Bool},
+            sel,
+        };
+        let action = match op.as_str() {
+            "undo" => sel!(undo:),
+            "redo" => sel!(redo:),
+            "cut" => sel!(cut:),
+            "copy" => sel!(copy:),
+            "paste" => sel!(paste:),
+            "selectAll" => sel!(selectAll:),
+            _ => return Err("Unknown edit operation".into()),
+        };
+        app.run_on_main_thread(move || {
+            // SAFETY: NSApplication is live on this thread. Nil target uses
+            // the first responder, and all selectors above take one sender.
+            unsafe {
+                let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+                let nil = std::ptr::null_mut::<AnyObject>();
+                let _: Bool = msg_send![ns_app, sendAction: action, to: nil, from: nil];
+            }
+        })
+        .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, op);
+        Err("AppKit menu unavailable".into())
+    }
 }

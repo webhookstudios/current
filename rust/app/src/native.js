@@ -27,13 +27,25 @@
     const M = HTMLMediaElement.prototype;
     const srcD = Object.getOwnPropertyDescriptor(M, 'src');
     const timeD = Object.getOwnPropertyDescriptor(M, 'currentTime');
-    const nativePlay = M.play, nativeLoad = M.load;
+    const nativePlay = M.play, nativePause = M.pause, nativeLoad = M.load;
+    const cancelPlay = (el) => {
+      el.__wantPlay?.rej(new DOMException('Playback interrupted', 'AbortError'));
+      el.__wantPlay = null;
+    };
+    const resetSource = (el) => {
+      cancelPlay(el);
+      el.__blobToken = (el.__blobToken || 0) + 1;
+      el.__pending = false;
+      if (el.__ownUrl) URL.revokeObjectURL(el.__ownUrl);
+      el.__ownUrl = null;
+    };
     Object.defineProperty(M, 'src', {
       configurable: true, enumerable: srcD.enumerable, get: srcD.get,
       set(v) {
         const url = String(v);
-        if (!url.startsWith(SCHEME + '/')) { this.__blobToken = (this.__blobToken || 0) + 1; this.__pending = false; return srcD.set.call(this, v); }
-        const token = (this.__blobToken = (this.__blobToken || 0) + 1);
+        resetSource(this);
+        if (!url.startsWith(SCHEME + '/')) return srcD.set.call(this, v);
+        const token = this.__blobToken;
         this.__pending = true; this.__wantTime = undefined; this.__wantPlay = null;
         const apply = (target) => {
           if (this.__blobToken !== token) return;
@@ -42,9 +54,10 @@
             if (this.__blobToken !== token) return;
             this.__pending = false;
             const t = this.__wantTime, w = this.__wantPlay;
-            this.__wantTime = undefined; this.__wantPlay = null;
+            this.__wantTime = undefined;
             const play = () => {
-              if (!w || this.__blobToken !== token) return;
+              if (!w || this.__wantPlay !== w || this.__blobToken !== token) return;
+              this.__wantPlay = null;
               nativePlay.call(this).then(w.res, w.rej);
               // WebKitGTK now and then leaves a seek-then-play stuck at the same time: ask again, twice at most
               let tries = 0;
@@ -66,19 +79,28 @@
           this.addEventListener('error', go, { once: true });
         };
         // every element gets its own blob URL: several players reading one URL at once get garbled data
-        blobFor(url).then((b) => { if (this.__ownUrl) URL.revokeObjectURL(this.__ownUrl); this.__ownUrl = URL.createObjectURL(b); apply(this.__ownUrl); }, () => apply(url));
+        blobFor(url).then((b) => { if (this.__blobToken !== token) return; this.__ownUrl = URL.createObjectURL(b); apply(this.__ownUrl); }, () => apply(url));
       },
     });
     Object.defineProperty(M, 'currentTime', {
       configurable: true, enumerable: timeD.enumerable,
-      get() { return this.__pending && this.__wantTime !== undefined ? this.__wantTime : timeD.get.call(this); },
+      get: timeD.get,
       set(v) { if (this.__pending) this.__wantTime = +v; else timeD.set.call(this, v); },
     });
     M.play = function play() {
       if (!this.__pending) return nativePlay.call(this);
-      return new Promise((res, rej) => { this.__wantPlay = { res, rej }; });
+      if (!this.__wantPlay) {
+        const pending = {};
+        pending.promise = new Promise((res, rej) => Object.assign(pending, { res, rej }));
+        this.__wantPlay = pending;
+      }
+      return this.__wantPlay.promise;
     };
-    M.load = function load() { this.__blobToken = (this.__blobToken || 0) + 1; this.__pending = false; return nativeLoad.call(this); };
+    M.pause = function pause() { cancelPlay(this); return nativePause.call(this); };
+    M.load = function load() {
+      if (!this.hasAttribute('src')) resetSource(this);
+      return nativeLoad.call(this);
+    };
     const NativeAudio = window.Audio;
     window.Audio = function Audio(src) { const a = new NativeAudio(); if (src !== undefined) a.src = src; return a; };
     window.Audio.prototype = NativeAudio.prototype;
@@ -159,11 +181,11 @@
     // macOS menus (the page sends its menus; clicks come back as events)
     setAppMenu: call('menu_set_app', ['menus']),
     popupMenu: call('menu_popup', ['items']),
-    editText: async () => {}, // text commands are the system's own Edit menu items in Current - Rust
+    editText: call('menu_edit_text', ['op']),
     onMenuRun: (cb) => { listen('menu:run', (e) => cb(e.payload)); },
-    onMenuEdit: () => {},
+    onMenuEdit: (cb) => { listen('menu:edit', (e) => cb(...e.payload)); },
     onMenuSettings: (cb) => { listen('menu:settings', () => cb()); },
-    // privacy prompts: WebKit asks for the camera and microphone itself; screen recording comes with stage 3
+    // WebKit presents the system display picker through getDisplayMedia.
     mediaAccess: call('media_access', ['kind']),
     openPrivacy: call('open_privacy', ['kind']),
     onScreenPick: () => {},
