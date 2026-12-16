@@ -80,7 +80,7 @@ function donutFill(ctx, S, outro) {
   const f = frame(S), u = f.u, lay = split(S, f), c = lay.c;
   const ink = col(S, 0), segs = [col(S, 1), col(S, 2), col(S, 3)], muted = col(S, 4);
   const drop = outro ? 1 - kend(S, 1.1, 0.7, ease.inOutCubic) : 1;
-  const vals = listOf(tx(S, 5), [45, 27, 28]).slice(0, 3), sum = vals.reduce((a, b) => a + b, 0) || 1;
+  const vals = listOf(tx(S, 5), [45, 27, 28]).slice(0, 3).map(v => Math.max(0, v)), sum = vals.reduce((a, b) => a + b, 0) || 1;
   const cx0 = (c.x0 + c.x1) / 2, cy0 = (c.y0 + c.y1) / 2;
   const R = Math.min(c.x1 - c.x0, c.y1 - c.y0) * 0.46, th = R * 0.3;
   const k = kin(S, 0.4, 1.4, ease.inOutCubic) * drop;
@@ -108,7 +108,7 @@ function bigNumber(ctx, S, outro) {
   const f = frame(S), u = f.u;
   const ink = col(S, 0), acc = col(S, 1), bars = col(S, 2), muted = col(S, 3);
   const drop = outro ? 1 - kend(S, 1.1, 0.7, ease.inOutCubic) : 1;
-  const vals = listOf(tx(S, 4), [6, 9, 8, 12, 11, 15, 18]), hiV = Math.max(...vals);
+  const vals = listOf(tx(S, 4), [6, 9, 8, 12, 11, 15, 18]).map(v => Math.max(0, v)), hiV = Math.max(...vals) || 1;
   const maxW = f.cw / f.W;
   const no = sized(TY.big, f.tall ? 170 : 200, { fontFixed: true });
   const mn = measure(ctx, S, tx(S, 3), no), fitN = Math.min(1, (maxW * f.W) / mn.w), nH = mn.h * fitN * 0.82;
@@ -136,14 +136,19 @@ function bigNumber(ctx, S, outro) {
   stack(ctx, S, [{ text: tx(S, 0), o: sized(TY.title, 72), color: ink, delay: 0.9 }, { text: tx(S, 1), o: TY.body, color: muted, gap: 14, anim: 'fade', delay: 1.15 }], f.W / 2, y, { align: 'center', maxW });
 }
 
+const STACK_VALUES = ['16 21 26 31 36', '12 15.5 19 22.5 26', '8 11 14 17 20'];
 // 4. Stacked Columns: columns build up in three coloured layers, with the years under them and a key.
 function stackedColumns(ctx, S, outro) {
   const f = frame(S), u = f.u, lay = split(S, f), c = lay.c;
   const ink = col(S, 0), segs = [col(S, 1), col(S, 2), col(S, 3)], muted = col(S, 4);
   const drop = outro ? 1 - kend(S, 1.1, 0.7, ease.inOutCubic) : 1;
   const years = String(tx(S, 6)).split(/\s+/).filter(Boolean).slice(0, 6);
-  const n = Math.max(3, years.length || 5);
-  const data = Array.from({ length: n }, (_, i) => [0.16 + i * 0.05, 0.12 + i * 0.035, 0.08 + i * 0.03]);
+  const n = years.length || 5;
+  const series = STACK_VALUES.map((fallback, j) =>
+    String(S.texts[7 + j] ?? fallback).trim().split(/[\s,;]+/).map(Number));
+  const data = Array.from({ length: n }, (_, i) =>
+    series.map(row => Number.isFinite(row[i]) ? Math.max(0, row[i]) : 0));
+  const peak = Math.max(...data.map(row => row.reduce((a, b) => a + b, 0))) || 1;
   const keyH = 40 * u, axisH = 44 * u;
   const top = c.y0 + 10 * u, base = c.y1 - axisH - keyH - 20 * u, ch = base - top;
   const slot = (c.x1 - c.x0) / n, bw = slot * 0.56;
@@ -155,7 +160,7 @@ function stackedColumns(ctx, S, outro) {
       col3.forEach((v, j) => {
         const k = kin(S, 0.3 + i * 0.1 + j * 0.18, 0.45, ease.outCubic) * drop;
         if (k <= 0) return;
-        const h = ch * v * k;
+        const h = ch * .82 * (v / peak) * k;
         cx.fillStyle = segs[j];
         const r = j === 2 || k < 1 ? Math.min(6 * u, h / 2) : 0;
         roundRect(cx, c.x0 + slot * i + (slot - bw) / 2, y - h, bw, h, r); cx.fill();
@@ -186,7 +191,8 @@ function rankingBars(ctx, S, outro) {
   const ink = col(S, 0), acc = col(S, 1), rest = col(S, 2), muted = col(S, 3);
   const drop = outro ? 1 - kend(S, 1.1, 0.7, ease.inOutCubic) : 1;
   const names = [3, 4, 5, 6].map((i) => tx(S, i));
-  const vals = listOf(tx(S, 7), [92, 78, 64, 51]).slice(0, 4), top = Math.max(...vals);
+  const input = listOf(tx(S, 7), [92, 78, 64, 51]);
+  const vals = names.map((_, i) => Math.max(0, input[i] ?? 0)), top = Math.max(...vals) || 1;
   const no = TY.strong, vo = sized(TY.num, 34);
   const nameW = Math.min(Math.max(...names.map((t) => measure(ctx, S, t, no).w)), (c.x1 - c.x0) * 0.34);
   const valW = Math.max(...vals.map((v) => measure(ctx, S, String(v), vo).w));
@@ -197,11 +203,11 @@ function rankingBars(ctx, S, outro) {
     const y = y0 + rowH * i, d = 0.35 + i * 0.14;
     animText(ctx, S, t, c.x0, y, { ...no, color: ink, align: 'left', anim: 'fade', delay: d, maxWidth: nameW / S.W });
     const k = kin(S, d + 0.1, 0.9, ease.outCubic) * drop;
-    const w = Math.max(bh, bmax * (vals[i] / top));
+    const w = Math.max(0, bmax * (vals[i] / top));
     piece(ctx, { x: bx, y: y - bh / 2, w, h: bh }, (cx) => {
       if (k <= 0) return;
       cx.globalAlpha = f.fo; cx.fillStyle = i === 0 ? acc : rgba(rest, 0.85 - i * 0.12);
-      roundRect(cx, bx, y - bh / 2, w * k, bh, bh / 2); cx.fill();
+      roundRect(cx, bx, y - bh / 2, w * k, bh, Math.min(w * k, bh) / 2); cx.fill();
     });
     animText(ctx, S, countUp(String(vals[i]), k), bx + w * k + 16 * u, y, { ...vo, color: i === 0 ? acc : muted, align: 'left', anim: 'fade', delay: d + 0.2, inDur: 0.3, outEarly: outro ? 1.0 : 0 });
   });
@@ -269,8 +275,8 @@ seq('donut', 'Donut Fill', { cat: 'Intros', dur: 5, bg: ['bg-black', '#0b1220'],
 seq('donut-end', 'Donut Fill Thanks', { cat: 'Outros', dur: 6, bg: ['bg-black', '#0b1220'], texts: ['Thanks for Watching', 'Full report at company.com/report', 'Team report', '72%', 'on target', '45 27 28'], colors: ['#ffffff', '#22d3ee', '#a78bfa', '#f472b6', '#9ca3af'] }, (c, S) => donutFill(c, S, true));
 seq('count', 'Big Number', { cat: 'Intros', dur: 5, bg: ['bg-white', '#ffffff'], sfx: [['sfx-riser', 0.1]], texts: ['Customers Served', 'And every one of them counted', 'This year', '24,860', '6 9 8 12 11 15 18'], colors: ['#111827', '#10b981', '#6ee7b7', '#6b7280'] }, (c, S) => bigNumber(c, S, false));
 seq('count-end', 'Big Number Thanks', { cat: 'Outros', dur: 6, bg: ['bg-white', '#ffffff'], texts: ['Thank You', 'Here’s to the next 25,000', 'This year', '24,860', '6 9 8 12 11 15 18'], colors: ['#111827', '#10b981', '#6ee7b7', '#6b7280'] }, (c, S) => bigNumber(c, S, true));
-seq('stack', 'Stacked Columns', { cat: 'Intros', dur: 5, bg: ['bg-charcoal', '#18181b'], sfx: sw, texts: ['Revenue by Region', 'Five years of steady growth', 'Annual report', 'North', 'South', 'West', '2022 2023 2024 2025 2026'], colors: ['#ffffff', '#6366f1', '#22c55e', '#f59e0b', '#a1a1aa'] }, (c, S) => stackedColumns(c, S, false));
-seq('stack-end', 'Stacked Columns Thanks', { cat: 'Outros', dur: 6, bg: ['bg-charcoal', '#18181b'], texts: ['Thanks for Watching', 'See you at the next review', 'Annual report', 'North', 'South', 'West', '2022 2023 2024 2025 2026'], colors: ['#ffffff', '#6366f1', '#22c55e', '#f59e0b', '#a1a1aa'] }, (c, S) => stackedColumns(c, S, true));
+seq('stack', 'Stacked Columns', { cat: 'Intros', dur: 5, bg: ['bg-charcoal', '#18181b'], sfx: sw, texts: ['Revenue by Region', 'Five years of steady growth', 'Annual report', 'North', 'South', 'West', '2022 2023 2024 2025 2026', ...STACK_VALUES], colors: ['#ffffff', '#6366f1', '#22c55e', '#f59e0b', '#a1a1aa'] }, (c, S) => stackedColumns(c, S, false));
+seq('stack-end', 'Stacked Columns Thanks', { cat: 'Outros', dur: 6, bg: ['bg-charcoal', '#18181b'], texts: ['Thanks for Watching', 'See you at the next review', 'Annual report', 'North', 'South', 'West', '2022 2023 2024 2025 2026', ...STACK_VALUES], colors: ['#ffffff', '#6366f1', '#22c55e', '#f59e0b', '#a1a1aa'] }, (c, S) => stackedColumns(c, S, true));
 seq('rank', 'Ranking Bars', { cat: 'Intros', dur: 5, bg: ['bg-white', '#fbf7f0'], sfx: wh, texts: ['Top Performing Teams', 'Ranked by quarterly results', 'Q3 leaderboard', 'Design', 'Sales', 'Support', 'Marketing', '92 78 64 51'], colors: ['#1c1917', '#e11d48', '#78716c', '#57534e'] }, (c, S) => rankingBars(c, S, false));
 seq('rank-end', 'Ranking Bars Thanks', { cat: 'Outros', dur: 6, bg: ['bg-white', '#fbf7f0'], texts: ['Great Work, Everyone', 'Next update in Q4', 'Q3 leaderboard', 'Design', 'Sales', 'Support', 'Marketing', '92 78 64 51'], colors: ['#1c1917', '#e11d48', '#78716c', '#57534e'] }, (c, S) => rankingBars(c, S, true));
 seq('timeline', 'Milestone Timeline', { cat: 'Intros', dur: 5, bg: ['bg-navy', '#0f1e36'], sfx: sw, texts: ['Our Story So Far', 'Ten years of building together', 'Since 2016', '2016', '2019', '2022', '2026', 'Founded', 'First office', '100 people', 'Today'], colors: ['#ffffff', '#38bdf8', '#aab4c0', '#0b1526'] }, (c, S) => milestones(c, S, false));

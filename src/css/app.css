@@ -147,11 +147,26 @@ html[data-chrome="light"] .aspect.on { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12)
 .lib-cat:hover { background: var(--bg2); color: var(--fg); }
 .lib-cat.active { background: var(--bg3); color: var(--fg); }
 .lib-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.preview-media:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; font-size: 12px; color: var(--fg2); border-bottom: 1px solid var(--line); }
+.preview-media select[hidden] { display: none; }
+.preview-media select { flex: 1 1 110px; min-width: 0; text-overflow: ellipsis; font-size: 12px; }
 .lib-head { display: flex; gap: 8px; padding: 8px 10px; align-items: center; border-bottom: 1px solid var(--line); }
 .search { position: relative; flex: 1; }
 .search input { width: 100%; padding-left: 28px; }
 .search .ic { position: absolute; left: 8px; top: 7px; color: var(--fg3); }
 .grid { flex: 1; overflow-y: auto; padding: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; align-content: start; }
+.grid.text-cards { grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); }
+.text-cards .thumb[role=button] { cursor: zoom-in; }
+.text-cards .thumb[role=button]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.text-cards .card { min-width: 0; }
+.text-cards .card .name { color: var(--fg); font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+.template-proof canvas { display: block; width: auto; max-width: 100%; max-height: 58vh; height: auto; margin: auto; border-radius: 5px; }
+.proof-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; font-variant-numeric: tabular-nums; }
+.proof-controls input[type=range] { flex: 1; min-width: 100px; }
+.proof-controls button { min-width: 65px; }
+.proof-copy { padding: 10px 16px; background: #15191e; color: #f8f9fa; border-radius: 6px; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.proof-copy:empty { display: none; }
+.proof-copy div:first-child { font-weight: 700; }
 .card { position: relative; border-radius: 7px; cursor: grab; }
 .card .thumb { position: relative; aspect-ratio: 16/9; border-radius: 7px; overflow: hidden; background: #0a0b0d center/cover no-repeat; border: 2px solid transparent; }
 .card:hover .thumb { border-color: var(--accent); }
@@ -583,3 +598,28 @@ kbd { background: var(--bg4); border: 1px solid var(--line2); border-bottom-widt
 .tl-hpad { position: absolute; left: 0; top: 0; bottom: 0; width: 150px; border-right: 1px solid var(--line); }
 .tl-hthumb { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; background: rgba(255, 255, 255, 0.28); }
 .tl-hthumb:hover, .tl-hthumb.drag { background: rgba(255, 255, 255, 0.46); }
+
+.forecast-day { margin: 10px 0 14px; }
+.forecast-day textarea { flex: 1; min-width: 0; }
+.forecast-day select { min-width: 0; }
+.route-map { display: block; width: 100%; aspect-ratio: 2; cursor: crosshair; border-radius: 6px; margin: 8px 0; }
+.insp-body select[aria-label="Journal media"], .insp-body select[aria-label="Route stop"] { min-width: 0; width: 100%; }
+
+/* Clip easing curves. Handles sit over the curve at normalized time/progress. */
+.motion-plot { background: var(--bg0); border: 1px solid var(--line2); border-radius: 7px; padding: 13px; }
+.motion-graph { position: relative; }
+.motion-graph canvas { display: block; width: 100%; height: 104px; }
+.motion-knob { position: absolute; transform: translate(-50%,-50%); width: 22px; height: 22px; padding: 0; border: none; background: transparent; cursor: grab; touch-action: none; border-radius: 50%; }
+.motion-knob::after { display: block; content: ''; margin: auto; width: 10px; height: 10px; border: 2px solid var(--accent); background: var(--bg1); border-radius: 50%; }
+.motion-knob:active { cursor: grabbing; }
+.motion-knob:focus-visible, .motion-knob:active { z-index: 1; }
+.motion-knob:focus-visible::after, .motion-knob:hover::after, .motion-knob:active::after { background: var(--accent); }
+.motion-foot { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin: 5px 0; font-variant-numeric: tabular-nums; }
+.motion-values { white-space: pre; font-size: 11px; }
+
+.demo-projects { margin-top: 28px; }
+.demo-projects summary { cursor: pointer; font: 400 21px var(--font-display); }
+.demo-projects > .hint { margin: 10px 0 16px; }
+.demo-projects .tpl-grid { padding-bottom: 0; }
+.demo-projects .demo-card { text-align: left; padding: 0; color: inherit; font: inherit; }
+.demo-projects .demo-card:disabled { cursor: progress; }

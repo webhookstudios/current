@@ -381,6 +381,12 @@ pub fn export_frame(bytes: &[u8]) -> Res<String> {
     let Some(j) = slot.as_mut() else {
         return Err("Export was cancelled.".into());
     };
+    let expected = u64::from(j.opts.width)
+        .checked_mul(u64::from(j.opts.height))
+        .and_then(|pixels| pixels.checked_mul(4));
+    if expected != Some(bytes.len() as u64) {
+        return Err("Export frame dimensions do not match the encoder".into());
+    }
     if let Ok(Some(_)) = j.child.try_wait() {
         let e = lock(&j.stderr).trim().to_string();
         return Err(if e.is_empty() {
@@ -407,6 +413,7 @@ pub fn export_frame(bytes: &[u8]) -> Res<String> {
 pub async fn export_finish() -> Res<Value> {
     crate::decoder::clear();
     tauri::async_runtime::spawn_blocking(|| {
+        crate::gpu::clear_export();
         let mut j = lock(job_slot())
             .take()
             .ok_or_else(|| "Export was cancelled.".to_string())?;
@@ -437,6 +444,7 @@ pub async fn export_finish() -> Res<Value> {
 pub async fn export_cancel() -> bool {
     crate::decoder::clear();
     cancel_job(&mut lock(job_slot()));
+    let _ = tauri::async_runtime::spawn_blocking(crate::gpu::clear_export).await;
     true
 }
 

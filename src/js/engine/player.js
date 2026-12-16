@@ -1,11 +1,13 @@
 // Preview playback: keeps one media element per clip in sync with the timeline clock,
 // routes clip audio through effect chains, and drives the compositor.
 import { store, mediaById, projectDuration } from '../state.js';
-import { fileUrl } from '../util.js';
-import { visualStack, sortedByTrack, audibleAt, sourceTime, clipGain } from './scene.js';
+import { fileUrl, hexToRgb } from '../util.js';
+import { visualSource, visualStack, sortedByTrack, audibleAt, sourceTime, clipGain } from './scene.js';
 import { buildChain, decodeFile } from './audio.js';
 import { duckGain } from './duck.js';
 import { images, playPath } from './media.js';
+import { BLEND_MODES } from './renderer.js';
+import { nativePlacement } from './native-composition.js';
 
 export class Player {
   constructor(compositor) {
@@ -18,6 +20,7 @@ export class Player {
     this.analyser.connect(this.actx.destination);
     this.els = new Map(); // clipId -> entry
     this.previewSerial = 0;
+    this.nativePreviewEpoch = 0;
     this.preview = new Map();
     this.exact = new Map();
     this.exactTimers = new Map();
@@ -44,6 +47,7 @@ export class Player {
       const v = document.createElement('video');
       v.preload = 'auto';
       v.playsInline = true;
+      if (c.embedded) v.muted = true;
       v.src = fileUrl(srcPath);
       v.preservesPitch = true;
       v.addEventListener('seeked', () => this.requestRender());
@@ -66,7 +70,7 @@ export class Player {
     // WebKitGTK can stall the media clock after a seek. Share the decoded
     // waveform buffer with Web Audio rather than seeking the audio track on
     // every preview tick. The element remains available for pitch correction.
-    if (window.native.decodeFrame && /Linux/.test(navigator.userAgent) && m.hasAudio !== false) {
+    if (!c.embedded && window.native.decodeFrame && /Linux/.test(navigator.userAgent) && m.hasAudio !== false) {
       decodeFile(soundPath || srcPath).then(buffer => { e.buffer = buffer; });
     }
     this.els.set(c.id, e);
@@ -114,6 +118,53 @@ export class Player {
     e.playhead = { source, origin: now - want };
   }
 
+  nativePreviewPlan(t, byTrack) {
+    // Validation switch for the single-video pilot. The normal preview path
+    // stays in place until presentation is verified on every desktop platform.
+    if (window.__currentNativePreview !== true || this.nativePreviewUnavailable ||
+        !window.native.previewGpuFrame || this.suspended) return null;
+    const project = store.project;
+    const stack = visualStack(project, t, byTrack);
+    if (stack.length !== 1 || stack[0].state.tr) return null;
+    const clip = stack[0].state.a;
+    const media = clip?.type === 'video' && mediaById(clip.mediaId);
+    if (!media?.width || !media.height) return null;
+    const width = Math.max(2, Math.round(project.width * this.scale / 2) * 2);
+    const height = Math.max(2, Math.round(project.height * this.scale / 2) * 2);
+    if (width * height > 1920 * 1080) return null;
+    const placement = nativePlacement(clip, t, width, height, media.width, media.height);
+    if (!placement) return null;
+    const background = hexToRgb(project.background || '#000000');
+    if (!background.every(Number.isFinite)) return null;
+    const blend = Math.max(0, BLEND_MODES.indexOf(clip.blend));
+    const fps = store.playing ? Math.min(30, project.fps || 30) : project.fps || 30;
+    const time = sourceTime(clip, Math.max(0, Math.floor(t * fps)) / fps, media.duration);
+    const key = JSON.stringify([this.nativePreviewEpoch, playPath(media), width, height, background, blend, placement]);
+    // Playback may display a completed frame a few ticks behind the audio
+    // clock. Paused scrubbing still requires the requested frame exactly.
+    const maxLag = store.playing ? 3 * (clip.speed || 1) / fps : 0;
+    return { id: clip.id, size: [width, height], time, maxLag, background, blend, placement, key };
+  }
+
+  async decodePreview(request, plan) {
+    if (plan) {
+      try {
+        const pixels = await window.native.previewGpuFrame({
+          size: plan.size, background: plan.background, preview: true,
+          tracks: [{ left: { source: { kind: 'video', ...request }, ...plan.placement },
+            blend: plan.blend, transition: 0, progress: 0 }],
+        });
+        if (pixels === false) this.nativePreviewUnavailable = true;
+        if (pixels && pixels.byteLength === plan.size[0] * plan.size[1] * 4) {
+          return { native: { pixels, time: request.time, key: plan.key } };
+        }
+      } catch (error) {
+        console.warn('Native compositor preview fell back:', String(error));
+      }
+    }
+    return { el: await window.native.decodeFrame(request) };
+  }
+
   // One outstanding decode per visible clip. Animation ticks never queue
   // behind FFmpeg. When a result arrives, request the newest position next.
   previewAt(t, byTrack) {
@@ -122,8 +173,10 @@ export class Player {
     const p = store.project;
     const fps = store.playing ? Math.min(30, p.fps || 30) : p.fps || 30;
     const index = Math.max(0, Math.floor(t * fps));
+    const native = this.nativePreviewPlan(t, byTrack);
     for (const { state } of visualStack(p, t, byTrack)) {
-      for (const c of [state.a, state.b]) {
+      for (const layer of [state.a, state.b]) {
+        const c = visualSource(layer);
         if (c?.type !== 'video' || active.has(c.id)) continue;
         const m = mediaById(c.mediaId);
         if (!m?.width || !m.height) continue;
@@ -140,13 +193,21 @@ export class Player {
           this.preview.set(c.id, slot);
         }
         slot.want = time;
-        if (slot.pending || slot.failed || slot.frame?.time === time) continue;
+        const plan = native?.id === c.id ? native : null;
+        const nativeReady = plan && slot.native?.time === time && slot.native.key === plan.key;
+        if (slot.pending || slot.failed || nativeReady || (!plan && slot.frame?.time === time) ||
+            (plan && slot.failedPlan?.time === time && slot.failedPlan.key === plan.key)) continue;
         clearTimeout(slot.idle);
         slot.pending = true;
-        window.native.decodeFrame({ id: slot.id, path, width, height, index, time, rate: fps / (c.speed || 1) })
-          .then(el => {
+        const request = { id: slot.id, path, width, height, index, time, rate: fps / (c.speed || 1) };
+        this.decodePreview(request, plan)
+          .then(result => {
             if (this.preview.get(c.id) !== slot) return;
-            slot.frame = { el, w: m.width, h: m.height, time };
+            if (result.native) slot.native = result.native;
+            else {
+              slot.frame = { el: result.el, w: m.width, h: m.height, time };
+              if (plan) slot.failedPlan = { time, key: plan.key };
+            }
             if (!store.playing) this.requestRender();
           }).catch(err => {
             slot.failed = true;
@@ -190,7 +251,10 @@ export class Player {
     const p = store.project;
     const set = new Map();
     const byTrack = sortedByTrack(p);
-    for (const { state } of visualStack(p, t, byTrack)) for (const c of [state.a, state.b]) if (c && c.type === 'video') set.set(c.id, c);
+    for (const { state } of visualStack(p, t, byTrack)) for (const layer of [state.a, state.b]) {
+      const c = visualSource(layer);
+      if (c?.type === 'video') set.set(c.id, c);
+    }
     for (const c of audibleAt(p, t)) set.set(c.id, c);
     if (lookahead) for (const c of p.clips) if ((c.type === 'video' || c.type === 'audio') && c.start > t && c.start < t + lookahead) set.set(c.id, c);
     return { set, byTrack };
@@ -247,6 +311,7 @@ export class Player {
     const dur = projectDuration();
     this.openEnded = openEnded;
     if (!openEnded && store.time >= dur - 0.05) store.time = 0;
+    this.nativePreviewEpoch++;
     store.playing = true;
     this.t0 = store.time;
     this.p0 = performance.now();
@@ -256,7 +321,7 @@ export class Player {
       let t = this.t0 + (performance.now() - this.p0) / 1000;
       const end = this.loopRange ? this.loopRange[1] : projectDuration();
       if (t >= end && !this.openEnded) {
-        if (this.loopRange) { this.t0 = this.loopRange[0]; this.p0 = performance.now(); t = this.t0; } else { store.time = end; this.pause(); return; }
+        if (this.loopRange) { this.nativePreviewEpoch++; this.t0 = this.loopRange[0]; this.p0 = performance.now(); t = this.t0; } else { store.time = end; this.pause(); return; }
       }
       store.time = t;
       store.emit('time', t);
@@ -276,6 +341,7 @@ export class Player {
   }
   toggle() { store.playing ? this.pause() : this.play(); }
   seek(t) {
+    this.nativePreviewEpoch++;
     const was = store.playing;
     if (was) { this.t0 = Math.max(0, t); this.p0 = performance.now(); store.time = this.t0; store.emit('time', this.t0); return; }
     store.time = Math.max(0, t);
@@ -300,7 +366,14 @@ export class Player {
     if (!p) return;
     const s = this.scale;
     this.comp.setSize(p.width * s, p.height * s);
-    this.comp.render(p, t, this.source, { byTrack });
+    const plan = this.nativePreviewPlan(t, byTrack);
+    const slot = plan && this.preview.get(plan.id);
+    const picture = slot?.native;
+    const lag = plan && picture ? plan.time - picture.time : Infinity;
+    if (!plan || !picture || picture.key !== plan.key || lag < 0 || lag > plan.maxLag ||
+        !this.comp.presentNative(picture.pixels)) {
+      this.comp.render(p, t, this.source, { byTrack });
+    }
     this.onFrame?.(t);
   }
 
@@ -312,7 +385,8 @@ export class Player {
     if (window.native.decodeFrame) {
       const frames = new Map();
       for (const { state } of visualStack(store.project, t, byTrack)) {
-        for (const c of [state.a, state.b]) {
+        for (const layer of [state.a, state.b]) {
+          const c = visualSource(layer);
           if (c?.type !== 'video' || frames.has(c.id)) continue;
           const m = mediaById(c.mediaId);
           if (!m?.width || !m.height) continue;

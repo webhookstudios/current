@@ -150,6 +150,26 @@
   });
 
   let assistCall = null, assistEv = null; // one listener each, as preload.js keeps
+  const composeGpuFrame = async (route, frame, images) => {
+    const metadata = new TextEncoder().encode(JSON.stringify(frame));
+    const start = 4 + metadata.byteLength;
+    const size = images.reduce((total, bytes) => total + bytes.byteLength, start);
+    // WebKitGTK can crash when a custom scheme receives a Blob body.
+    const body = new Uint8Array(size);
+    new DataView(body.buffer).setUint32(0, metadata.byteLength, true);
+    body.set(metadata, 4);
+    let offset = start;
+    for (const bytes of images) {
+      body.set(bytes, offset);
+      offset += bytes.byteLength;
+    }
+    const r = await fetch(SCHEME + '/__native/' + route, { method: 'POST', body });
+    if (r.status === 422) return null;
+    if (r.status === 503) return false;
+    if (!r.ok) throw new Error(await r.text());
+    return new Uint8Array(await r.arrayBuffer());
+  };
+
   window.native = {
     // stage 2: dialogs, files, brand kits, recent projects, app, window
     importMedia: call('dialog_import_media'),
@@ -203,6 +223,18 @@
       if (!r.ok) throw new Error(await r.text());
       return new ImageData(new Uint8ClampedArray(await r.arrayBuffer()), opts.width, opts.height);
     },
+    gpuGrade: async (rgba, grade) => {
+      const q = new URLSearchParams(Object.entries(grade).map(([k, v]) => [k, String(v)]));
+      const r = await fetch(`${SCHEME}/__native/gpu-grade?${q}`, { method: 'POST', body: rgba });
+      if (!r.ok) throw new Error(await r.text());
+      return new Uint8Array(await r.arrayBuffer());
+    },
+    exportGpuReady: async () => {
+      const r = await fetch(SCHEME + '/__native/export-gpu-ready', { method: 'POST' });
+      return r.ok;
+    },
+    exportGpuFrame: (frame, images) => composeGpuFrame('export-gpu-frame', frame, images),
+    previewGpuFrame: (frame) => composeGpuFrame('preview-gpu-frame', frame, []),
     decodeClose: (id) => post('decode-close', new Uint8Array(1), '?id=' + encodeURIComponent(id)),
     exportFrame: (data) => post('export-frame', data),
     exportFinish: call('export_finish'),

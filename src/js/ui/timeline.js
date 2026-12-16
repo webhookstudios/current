@@ -265,7 +265,7 @@ function clipEl(c, th) {
   if (c.filter) fx.push('F');
   if (c.effects?.length) fx.push(`FX${c.effects.length > 1 ? c.effects.length : ''}`);
   if (c.audioFx && (c.audioFx.preset !== 'none' || c.audioFx.denoise)) fx.push('♪FX');
-  if (c.anim && (c.anim.in || c.anim.out || c.anim.loop)) fx.push('Anim');
+  if (c.anim && (c.anim.in || c.anim.out || c.anim.loop || c.anim.matte || c.anim.shutter || c.params?.typeMotion)) fx.push('Anim');
   if (fx.length) el.append(h('div.fxdot', fx.map((f) => h('i', f))));
   // fades
   if (c.fadeIn > 0) el.append(h('div.fade', { style: { left: 0, width: timeToX(c.fadeIn) + 'px', background: 'linear-gradient(to top right, #0008 50%, transparent 50%)' } }));
@@ -438,7 +438,7 @@ function onTracksDown(e) {
   const trim = e.target.dataset.trim;
   const x0 = contentX(e), y0 = contentY(e);
   const sel = [...store.selection].map(clipById).filter(Boolean);
-  const orig = new Map(sel.map((o) => [o.id, { start: o.start, duration: o.duration, in: o.in, trackId: o.trackId }]));
+  const orig = new Map(sel.map((o) => [o.id, { start: o.start, duration: o.duration, in: o.in, journalOffset: o.params?.journal?.offset || 0, trackId: o.trackId }]));
   let started = false;
   const exclude = new Set(sel.map((o) => o.id));
   const move = (ev) => {
@@ -455,6 +455,7 @@ function onTracksDown(e) {
       const by = ns - o.start;
       c.start = ns; c.duration = o.duration - by;
       if ('in' in c) c.in = (o.in || 0) + by * (c.speed || 1);
+      if (c.params?.journal?.type === 'video') c.params.journal.offset = Math.max(0, o.journalOffset + by);
     } else if (trim === 'r') {
       const o = orig.get(c.id);
       let ne = snapTime(o.start + o.duration + dt, store.zoom, exclude);

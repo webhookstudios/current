@@ -220,6 +220,7 @@ function trimStart(c, by) {
   c.start += by;
   c.duration -= by;
   if ('in' in c) c.in += by * (c.speed || 1);
+  if (c.params?.journal?.type === 'video') c.params.journal.offset = (c.params.journal.offset || 0) + by;
   c.tIn = null;
 }
 
@@ -253,6 +254,9 @@ export function splitClip(c, t) {
   right.start = t;
   right.duration = c.duration - off;
   if ('in' in right) right.in = c.in + off * (c.speed || 1);
+  if (right.params?.journal?.type === 'video') {
+    right.params.journal.offset = (right.params.journal.offset || 0) + off;
+  }
   right.tIn = null;
   c.duration = off;
   c.tOut = null;

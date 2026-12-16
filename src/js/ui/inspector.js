@@ -1,8 +1,14 @@
+import { artControls } from './vector-art.js';
+import { inkControls } from './vector-ink.js';
+import { effectsControls, coordinatedControls } from './motion-fx.js';
+import { motionControls } from './motion-controls.js';
+import { travelControls } from './travel-controls.js';
 // Right panel: properties of the selected clip, transition, or the project.
 import { h, icon, fmtDur, clamp, FONTS } from '../util.js';
 import { store, selectedClips, clipById, checkpoint, changed, edit, mediaById, clampClip, ASPECTS, defaultColor, defaultTransform, prevAdjacent } from '../state.js';
 import { app, setSpeed, detachAudio, retimeTimer } from '../actions.js';
 import { TIMER, clock, parseClock } from '../templates/scenekit.js';
+import { conditions, forecastDays, weatherIcon } from '../templates/weather.js';
 import { titleById } from '../templates/titles.js';
 import { elementById, backgroundById } from '../templates/elements.js';
 import { EFFECTS, FILTERS, effectById, filterById } from '../templates/effects.js';
@@ -100,6 +106,7 @@ function renderProject(n) {
   tabsEl.replaceChildren();
   const aspect = Object.entries(ASPECTS).find(([, [w, hh]]) => w === p.width && hh === p.height)?.[0] || 'custom';
   bodyEl.replaceChildren(
+    ...coordinatedControls(selectedClips()),
     section('Project settings',
       select({ label: 'Aspect ratio', value: aspect, options: [...Object.keys(ASPECTS).map((k) => [k, { '16:9': '16:9 Widescreen', '9:16': '9:16 Vertical', '1:1': '1:1 Square', '4:5': '4:5 Portrait', '4:3': '4:3 Standard', '21:9': '21:9 Cinema' }[k]]), ...(aspect === 'custom' ? [['custom', 'Custom']] : [])], onChange: (v) => edit(() => { [p.width, p.height] = ASPECTS[v]; }) }),
       select({ label: 'Resolution', value: String(p.height <= p.width ? p.height : p.width), options: [['720', '720p'], ['1080', '1080p'], ['1440', '1440p'], ['2160', '4K']], onChange: (v) => edit(() => { const s = +v / Math.min(p.width, p.height); p.width = Math.round(p.width * s / 2) * 2; p.height = Math.round(p.height * s / 2) * 2; }) }),
@@ -271,7 +278,9 @@ function effectsTab(c) {
     const E = effectById(fx.id);
     return h('div.fx-item',
       h('div.top', icon('effect', 14), E?.name || fx.id, h('button.ibtn.sm', { title: 'Remove', onclick: () => edit(() => c.effects.splice(i, 1)) }, icon('x', 14))),
-      slider({ label: 'Strength', min: 0, max: 100, value: Math.round((fx.amount ?? E?.def ?? 0.7) * 100), unit: '%', ...live((v) => { fx.amount = v / 100; }) }));
+      slider({ label: 'Strength', min: 0, max: 100, value: Math.round((fx.amount ?? E?.def ?? 0.7) * 100), unit: '%', ...live((v) => { fx.amount = v / 100; }) }),
+      E?.control && slider({ label: E.control, min: 25, max: 300, step: 5, unit: '%', reset: 100,
+        value: Math.round((fx.size ?? 1)*100), ...live(v => { fx.size = v/100; }) }));
   });
   return [
     section('Applied effects', ...(list.length ? list : [h('div.hint', 'No effects yet. Drag one from the Effects tab onto this clip, or add one here.')])),
@@ -284,10 +293,17 @@ function effectsTab(c) {
 function animTab(c) {
   const a = c.anim || (c.anim = { in: null, out: null, loop: null, inDur: 0.6, outDur: 0.6 });
   const grid = (list, key) => h('div.mini-grid', [{ id: null, name: 'None' }, ...list].map((x) => h('div.mini', { class: `mini${a[key] === x.id ? ' on' : ''}`, onclick: () => edit(() => { a[key] = x.id; }) }, x.name)));
+  const extras = effectsControls(c, live);
+  const jumps = extras.map(panel => {
+    const label = panel.querySelector('.sec-h span').textContent;
+    return h('button.chip-btn',{onclick:()=>focusSection(label)},label);
+  });
   return [
-    section('In', grid(ANIM_IN, 'in'), a.in ? slider({ label: 'Duration', min: 0.1, max: 3, step: 0.05, value: a.inDur, unit: 's', ...live((v) => { a.inDur = v; }) }) : null),
-    section('Out', grid(ANIM_OUT, 'out'), a.out ? slider({ label: 'Duration', min: 0.1, max: 3, step: 0.05, value: a.outDur, unit: 's', ...live((v) => { a.outDur = v; }) }) : null),
-    section('Motion (whole clip)', grid(ANIM_LOOP, 'loop')),
+    h('div.chips',jumps),
+    section('In', grid(ANIM_IN, 'in'), motionControls(c, 'in', live)),
+    section('Out', grid(ANIM_OUT, 'out'), motionControls(c, 'out', live)),
+    section('Motion (whole clip)', grid(ANIM_LOOP, 'loop'), motionControls(c, 'loop', live)),
+    ...extras,
   ];
 }
 
@@ -359,12 +375,61 @@ function audioTab(c) {
 }
 
 // ---------- text ----------
+const fieldLabels = {
+  'seq-travel-flight': ['Title', 'Departure label', 'Arrival label', 'Trip details'],
+  'seq-travel-map-fold': ['Title', 'Subtitle', 'Trip details'],
+  'seq-count': ['Title', 'Subtitle', 'Heading', 'Count to', 'Bar values'],
+  'seq-biz-kpi': ['Metric', 'Count to', 'Change', 'Note'],
+  'seq-game-loot': ['Label', 'Count to', 'Description', 'Badge'],
+  'seq-donut': ['Title', 'Subtitle', 'Heading', 'Count to', 'Caption', 'Segment values'],
+  'seq-line': ['Title', 'Subtitle', 'Heading', 'Count to', 'Line values'],
+  'seq-rank': ['Title', 'Subtitle', 'Heading', 'Name 1', 'Name 2', 'Name 3', 'Name 4', 'Four bar values'],
+  'seq-stack': ['Title', 'Subtitle', 'Heading', 'Series 1', 'Series 2', 'Series 3', 'Column labels', 'Series 1 values', 'Series 2 values', 'Series 3 values'],
+  'pro-chart': ['Title', 'Subtitle', 'Heading', 'Bar values (2–12)'],
+  'timer-slate': ['Count down from (1–99)', 'Finish text'],
+  'seq-news-weather': ['Heading', 'Forecast title'],
+};
+
+function forecastRows(p, areas) {
+  const days = forecastDays(p.texts[12]);
+  const rows = days.map((kind, i) => {
+    const preview = h('canvas', { width: 68, height: 68, style: { width: '34px', height: '34px', background: '#183959', borderRadius: '5px' } });
+    const paint = value => {
+      const ctx = preview.getContext('2d');
+      ctx.clearRect(0, 0, 68, 68);
+      weatherIcon(ctx, value, 34, 34, 33);
+    };
+    paint(kind);
+    const picker = select({ options: conditions, value: kind, onChange: value => edit(() => {
+      const values = forecastDays(p.texts[12]);
+      values[i] = value;
+      p.texts[12] = values.join(' ');
+      paint(value);
+      app.player.requestRender();
+    }) });
+    picker.setAttribute('aria-label', 'Day ' + (i + 1) + ' weather');
+    const fields = [areas[2 + i], areas[7 + i]].map((area, j) => {
+      const input = area.querySelector('textarea');
+      input.rows = 1;
+      input.setAttribute('aria-label', 'Day ' + (i + 1) + (j ? ' temperature' : ' label'));
+      return input;
+    });
+    return h('div.forecast-day', h('div.row', ...fields), h('div.row', preview, picker));
+  });
+  return section('Five-day forecast', h('div.hint', 'Day and temperature'), ...rows);
+}
+
 function textTab(c) {
   const tpl = titleById(c.template);
   const p = c.params;
   p.texts ||= [...(tpl?.texts || [])];
   p.colors ||= [...(tpl?.colors || [])];
   const runTime = () => clock(c.duration - TIMER.lead - TIMER.tail);
+  const key = c.template.replace(/-motion$/, '').replace(/-end$/, '');
+  const labels = fieldLabels[key];
+  const forecast = key === 'seq-news-weather';
+  // Older chart clips have only the original label fields.
+  if (labels && p.texts.length < tpl.texts.length) p.texts.push(...tpl.texts.slice(p.texts.length));
   const areas = p.texts.map((t, i) => {
     // A countdown's time box shows the clip's real length and sets it when you leave the box.
     const timer = i === tpl?.timer;
@@ -378,11 +443,14 @@ function textTab(c) {
       changed();
     });
     if (timer) ta.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ta.blur(); } });
-    return h('div', { style: { marginBottom: '8px' } }, h('div.hint', { style: { marginBottom: '4px' } }, timer ? 'Timer length' : i === 0 ? 'Main text' : `Text ${i + 1}`), ta,
+    return h('div', { style: { marginBottom: '8px' } }, h('div.hint', { style: { marginBottom: '4px' } }, timer ? 'Timer length' : labels?.[i] ?? (i === 0 ? 'Main text' : `Text ${i + 1}`)), ta,
       timer ? h('div.hint', { style: { marginTop: '4px' } }, 'Type a time like 1:00, 5:00 or 10 min. The clock counts down in real time, the clip grows or shrinks to match, and anything after it moves along.') : null);
   });
   return [
-    section('Text', ...areas, h('div.hint', 'Press Enter for a new line.')),
+    ...travelControls(c, live),
+    section('Text', ...(forecast ? areas.slice(0, 2) : areas), h('div.hint',
+      key === 'seq-stack' ? 'Separate labels and values with spaces. Enter one value per column in each series (up to six columns).' : labels?.some(label => label.includes('values')) ? 'Separate chart values with spaces.' : 'Press Enter for a new line.')),
+    ...(forecast ? [forecastRows(p, areas)] : []),
     section('Layout',
       h('div.hint', 'Each piece of this title (every line of text, bar and underline) has a dashed box in the preview. Drag a box to move just that piece; Shift-drag or drag the outer box to move the whole title.'),
       h('div.row', h('button.btn.small', { disabled: !p.offsets || !Object.keys(p.offsets).length, onclick: () => edit(() => { p.offsets = {}; }) }, icon('reset', 14), 'Reset piece positions'))),
@@ -402,6 +470,11 @@ function styleTab(c) {
   p.colors ||= [...(tpl?.colors || [])];
   const rows = p.colors.map((col, i) => colorRow({ label: i === 0 ? 'Colour' : `Colour ${i + 1}`, value: col, onStart: checkpoint, onInput: (v) => { p.colors[i] = v; changed('drag'); app.player.requestRender(); }, onChange: () => changed() }));
   const extra = [];
+  if (tpl?.art) {
+    extra.push(...artControls(tpl,p,live,c.duration));
+    if (!p.tint) rows.length=0;
+  }
+  if (tpl?.vector) extra.push(...inkControls(tpl,p,live,c.duration));
   if (tpl?.emoji) {
     const inp = h('input.grow', { type: 'text', value: p.emoji || tpl.emoji, style: { fontSize: '18px' } });
     inp.addEventListener('change', () => edit(() => { p.emoji = inp.value; }));
@@ -416,11 +489,16 @@ function styleTab(c) {
     'el-badge-burst': [['label', 'Label', 'NEW!']],
     'el-logo-badge': [['initials', 'Initials', 'AB']],
     'el-stars-rating': [['rating', 'Stars (0–5)', '5', 'number']],
+    'bg-reel': [['startNumber', 'Count down from', '5', 'number']],
     'el-like-count': [['count', 'Count to', '9999', 'number']],
   };
   for (const [key, label, def, type] of FIELDS[c.template] || []) {
     const inp = h('input.grow', { type: type === 'number' ? 'number' : 'text', value: p[key] ?? def });
-    inp.addEventListener('change', () => edit(() => { p[key] = type === 'number' ? Number(inp.value) : inp.value; }));
+    if (key === 'startNumber') { inp.min = 1; inp.max = 99; }
+    inp.addEventListener('change', () => edit(() => {
+      p[key] = type === 'number' ? Number(inp.value) : inp.value;
+      if (key === 'startNumber') inp.value = p[key] = clamp(Math.round(p[key]), 1, 99);
+    }));
     extra.push(h('div.row', h('label', label), inp));
   }
   if (c.template === 'el-endcards') {

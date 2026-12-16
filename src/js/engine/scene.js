@@ -84,3 +84,15 @@ export function zoomAt(c, lt) {
   }
   return null;
 }
+
+// A journal frame uses the normal image/video pipeline without adding a visible
+// timeline clip or a second audio source. A replacement gets its own decoder.
+export function visualSource(clip) {
+  const slot = clip?.params?.journal;
+  if (!slot || clip.type !== 'title') return clip;
+  return {
+    id: clip.id + '-journal-' + slot.mediaId, mediaId: slot.mediaId, type: slot.type,
+    start: clip.start, duration: clip.duration, trackId: clip.trackId,
+    in: slot.offset || 0, muted: true, embedded: true,
+  };
+}

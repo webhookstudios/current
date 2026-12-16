@@ -1,3 +1,4 @@
+import { chalkLesson } from './classroom.js';
 // Education mid-rolls: short full-screen pieces for the middle of a lesson (a key term, a quick quiz,
 // a recap...). Every word is editable text, every part can be moved, and each works in 16:9, 9:16 and 1:1.
 import {
@@ -5,6 +6,8 @@ import {
   wrapO, measure, animText, drawText, piece, line, roundRect, growRect, traceRect, ease, clamp, rgba,
   K, area, fo, header, para, column, TIMER, clock,
 } from './scenekit.js';
+
+import { lessonCard } from './editorial.js';
 
 const L = [];
 const seq = (id, name, theme, o, draw) => L.push({ id, name, cat: 'Education', dur: 6, bg: TH[theme].bg, colors: TH[theme].c, ...o, draw });
@@ -900,4 +903,23 @@ seq('remember', 'Remember This', 'sun', { sfx: pop, texts: ['Remember', 'Always 
 // projects that already use it still show it.
 seq('poll', 'Quick Poll', 'navy', { retired: true, dur: 7, sfx: swipe, texts: ['Quick poll', 'Which topic should we cover next?', 'Volcanoes', 'Oceans', 'Space', '48 32 20'] }, poll);
 
-export const EDU_SEQS = L;
+const editorial = {
+  'formula': ['formula', '#f4f0e6', '#254c46'],
+  'blank': ['blank', '#eff4ee', '#245543'],
+  'fun-fact': ['fact', '#f8f0db', '#863e1b'],
+};
+export const EDU_SEQS = L.flatMap(scene => {
+  const style = editorial[scene.id];
+  if (!style) return [scene];
+  const [mode, background, accent] = style;
+  const colors = [ '#20282a', accent, accent, '#415351' ];
+  return [{ ...scene, retired: true }, {
+    ...scene, titleId: 'seq-edu-' + scene.id + '-schoolhouse',
+    bg: ['bg-blackboard', '#153e37'], colors: ['#fffbed','#ffe178','#9cf2d8'],
+    draw: (ctx,S) => chalkLesson(ctx,S,mode),
+  }, { ...scene, colors, id: scene.id + '-paper', name: scene.name + ' · Paper',
+    titleId: 'seq-edu-' + scene.id + '-editorial',
+    bg: ['bg-white', background],
+    draw: (ctx, S) => lessonCard(ctx, S, mode),
+  }];
+});

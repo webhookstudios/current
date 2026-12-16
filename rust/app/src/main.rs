@@ -10,6 +10,7 @@ mod commands;
 mod connector;
 mod decoder;
 mod encoder;
+mod gpu;
 mod local_models;
 mod media_access;
 mod menus;
@@ -97,7 +98,7 @@ fn main() {
         .manage(AllowClose(AtomicBool::new(false)))
         .manage(menus::Popup::default())
         .register_asynchronous_uri_scheme_protocol("current", |_ctx, req, responder| {
-            if req.uri().path() == "/__native/decode-frame" {
+            if matches!(req.uri().path(), "/__native/decode-frame" | "/__native/export-gpu-frame" | "/__native/preview-gpu-frame" | "/__native/export-gpu-ready" | "/__native/gpu-grade") {
                 tauri::async_runtime::spawn_blocking(move || responder.respond(scheme::handle(&req)));
             } else {
                 responder.respond(scheme::handle(&req));

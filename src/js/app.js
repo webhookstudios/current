@@ -19,6 +19,9 @@ import { assistantPill } from './ui/assistant.js';
 import { initPanel, panelButton, openPanel } from './ui/panel.js';
 import { ONLINE, TRADEMARK } from './agent/privacy.js';
 import { initConnector } from './agent/connector.js';
+import { buildDemo } from './templates/demos.js';
+import { demoGrid } from './ui/demo-gallery.js';
+import { projectDocument, resolvePackMedia } from './engine/pack-paths.js';
 import { PROJECT_TEMPLATES } from './templates/projects.js';
 import { packById } from './templates/packs.js';
 import { drawPreview, makeThumbCanvas } from './ui/previews.js';
@@ -34,7 +37,10 @@ const FONT_FAMILIES = ['Montserrat', 'Poppins', 'Inter', 'Oswald', 'Bebas Neue',
 
 let nameInput, dirtyDot;
 
+import { scenePhotosReady } from './templates/photo-scenes.js';
+
 async function boot() {
+  await scenePhotosReady;
   document.documentElement.classList.toggle('mac', IS_MAC); // macOS look: see html.mac in app.css
   if (IS_MAC) { // fonts Ubuntu has installed, bundled for macOS
     const css = h('link', { rel: 'stylesheet', href: 'css/mac-fonts.css' });
@@ -192,8 +198,8 @@ function updateTitle() {
 }
 
 // ---------- projects ----------
-function serialise() {
-  return JSON.stringify({ app: 'splice', ...store.project }, null, 1);
+function serialise(path) {
+  return JSON.stringify(projectDocument(store.project,path), null, 1);
 }
 
 async function saveProject(as) {
@@ -201,7 +207,7 @@ async function saveProject(as) {
   if (!path || as) path = await window.native.saveProjectDialog(store.project.name);
   if (!path) return false;
   try {
-    await window.native.writeText(path, serialise());
+    await window.native.writeText(path, serialise(path));
     store.path = path;
     store.dirty = false;
     await window.native.recentAdd({ path, name: store.project.name, thumb: frameThumb(), duration: store.project.clips.reduce((m, c) => Math.max(m, c.start + c.duration), 0), aspect: `${store.project.width}x${store.project.height}` });
@@ -256,6 +262,7 @@ async function openProject(path) {
     const proj = JSON.parse(await window.native.readText(path));
     if (!proj.tracks || !proj.clips) throw new Error('This is not a Current project.');
     delete proj.app;
+    resolvePackMedia(proj,path);
     const missing = [];
     for (const m of proj.media) { m.missing = !(await window.native.exists(m.path)); if (m.missing) missing.push(m.name); }
     loadProject(proj, path);
@@ -298,6 +305,10 @@ async function showStart() {
     h('div.start-main',
       h('h2', 'Recent projects'),
       recentGrid,
+      h('details.demo-projects',
+        h('summary','Explore demo projects'),
+        h('div.hint','Five editable short films with photography, titles and music. Open any demo as a new project.'),
+        demoGrid(startDemo)),
       h('h2', { style: { marginTop: '36px' } }, 'Start from a template'),
       h('div.hint', { style: { margin: '-10px 0 16px' } }, 'Optional. Each one lays out an intro, scenes for your clips, captions, an outro and music. Drop your own clips on the “Your clip” blocks to replace them.'),
       templateGrid(() => aspect),
@@ -305,6 +316,27 @@ async function showStart() {
   );
   document.body.append(startEl);
 }
+async function startDemo(demo) {
+  if (store.dirty && store.project.clips.length && !confirm('Discard the current project?')) return;
+  const screen=startEl;
+  const cards=screen.querySelectorAll('.demo-card');
+  cards.forEach(c=>c.disabled=true);
+  const button=[...cards].find(c=>c.querySelector('b').textContent===demo.name);
+  const label=button.querySelector('small');
+  label.textContent='Preparing photos and music…';
+  try {
+    const project=await buildDemo(demo);
+    if (screen!==startEl) return;
+    loadProject(project,null);
+    closeStart();
+    toast('Demo ready. Edit the layers and save your own copy.');
+  } catch(e) { toast('Could not prepare demo. '+e.message,'err'); }
+  finally {
+    label.textContent=demo.desc;
+    cards.forEach(c=>c.disabled=false);
+  }
+}
+
 function templateGrid() {
   return h('div.tpl-grid', PROJECT_TEMPLATES.map((tpl) => {
     const cv = makeThumbCanvas();

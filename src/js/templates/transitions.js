@@ -286,6 +286,40 @@ add('Creative', 'swipe-reveal', 'Color Swipe', `float e1 = eio(clamp(p * 1.6, 0.
 add('Distort', 'sliced', 'Sliced', `float row = floor(uv.y * 12.0); float dir = mod(row, 2.0) * 2.0 - 1.0; float e = eio(clamp(p * 1.3 - row * 0.02, 0.0, 1.0));
   vec2 qa = uv + vec2(dir * e, 0.0), qb = uv + vec2(dir * (e - 1.0), 0.0); return Ab(qa) + Bb(qb);`);
 
+// Collection transitions keep the source and destination intact at both ends.
+add('Essential', 'tr-index', 'Index Page Turn', `
+  float e = smoothstep(0.0,1.0,p);
+  float d = uv.x - (1.25*e - 0.125);
+  float paper = 1.0 - smoothstep(0.078,0.081,abs(d));
+  float tab = (1.0-smoothstep(0.064,0.067,abs(d))) * smoothstep(0.86,0.865,uv.y);
+  vec4 page = mix(vec4(0.98,0.957,0.906,1.0),vec4(0.639,0.208,0.102,1.0),tab);
+  return mix(mix(B(uv),A(uv),step(0.0,d)),page,paper);`);
+add('Essential', 'tr-baseline', 'Baseline Soft Push', `
+  float k = smoothstep(0.0, 1.0, p);
+  vec2 a = (uv - 0.5) * (1.0 - 0.045*k) + 0.5;
+  vec2 b = (uv - 0.5) * (0.955 + 0.045*k) + 0.5;
+  return mix(A(a), B(b), k);`);
+add('Professional', 'tr-briefing', 'Briefing Rule Wipe', `
+  float d = eio(p)*1.18 - 0.09 - uv.x;
+  vec4 shot = mix(A(uv), B(uv), smoothstep(0.0, 0.004, d));
+  vec4 rule = mix(vec4(0.071,0.141,0.216,1.0), vec4(0.298,0.824,0.765,1.0), step(0.024,d));
+  return mix(shot, rule, 1.0 - smoothstep(0.032,0.036,abs(d)));`);
+add('Cinematic', 'tr-meridian', 'Meridian Film Fade', `
+  vec4 ink = vec4(0.033,0.028,0.022,1.0);
+  vec4 outShot = mix(A(uv), ink, smoothstep(0.0,0.48,p));
+  return mix(outShot, B(uv), smoothstep(0.52,1.0,p));`);
+add('Creative', 'tr-folio', 'Folio Split Cut', `
+  float row = floor(min(uv.y,0.9999)*3.0);
+  float k = smoothstep(row*0.11,0.78+row*0.11,p);
+  float d = k*1.08 - 0.04 - uv.x;
+  vec4 shot = mix(A(uv), B(uv), step(0.0,d));
+  return mix(shot, vec4(0.98,1.0,0.44,1.0),1.0-smoothstep(0.014,0.018,abs(d)));`);
+add('Playful', 'tr-postcard', 'Postcard Paper Sweep', `
+  float edge = uv.y + (uv.x-0.5)*0.12 + 0.015*sin(uv.x*9.0);
+  float d = smoothstep(0.0,1.0,p)*1.28 - 0.14 - edge;
+  vec4 shot = mix(A(uv),B(uv),step(0.0,d));
+  return mix(shot,vec4(1.0,0.93,0.57,1.0),1.0-smoothstep(0.019,0.024,abs(d)));`);
+
 export const TRANSITIONS = T;
 export const TRANSITION_CATS = [...new Set(T.map((t) => t.cat))];
 export const transitionById = (id) => T.find((t) => t.id === id) || T[0];

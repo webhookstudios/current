@@ -5,16 +5,16 @@ use std::{
     io::Read,
     path::PathBuf,
     process::{Child, Stdio},
-    sync::{LazyLock, Mutex, mpsc},
+    sync::{Arc, LazyLock, Mutex, mpsc},
     time::Duration,
 };
 
 #[derive(serde::Deserialize)]
-struct Request {
+pub(crate) struct Request {
     id: String,
     path: PathBuf,
-    width: u32,
-    height: u32,
+    pub width: u32,
+    pub height: u32,
     time: f64,
     rate: f64,
     index: u64,
@@ -28,6 +28,7 @@ struct Stream {
     rate: f64,
     size: (u32, u32),
     path: PathBuf,
+    last: Option<(f64, Arc<Vec<u8>>)>,
 }
 
 impl Drop for Stream {
@@ -109,6 +110,7 @@ impl Stream {
             rate: r.rate,
             size: (r.width, r.height),
             path: r.path.clone(),
+            last: None,
         })
     }
 
@@ -130,17 +132,30 @@ pub fn clear() {
 
 pub fn frame(body: &[u8]) -> Result<Vec<u8>, String> {
     let r: Request = serde_json::from_slice(body).map_err(|e| e.to_string())?;
+    decode(&r, false).map(Arc::unwrap_or_clone)
+}
+
+pub(crate) fn decode(r: &Request, retain_last: bool) -> Result<Arc<Vec<u8>>, String> {
     let mut streams = STREAMS.lock().unwrap();
-    if !streams.get(&r.id).is_some_and(|s| s.matches(&r)) {
+    if let Some(stream) = streams.get(&r.id)
+        && stream.path == r.path
+        && stream.size == (r.width, r.height)
+        && let Some((time, bytes)) = &stream.last
+        && *time == r.time
+    {
+        return Ok(Arc::clone(bytes));
+    }
+    if !streams.get(&r.id).is_some_and(|s| s.matches(r)) {
         streams.remove(&r.id);
         if streams.len() >= 16 {
             return Err("Too many simultaneous video streams".into());
         }
-        streams.insert(r.id.clone(), Stream::open(&r)?);
+        streams.insert(r.id.clone(), Stream::open(r)?);
     }
     let stream = streams.get_mut(&r.id).unwrap();
     // A busy preview can skip a few output ticks. Drain those pictures rather
     // than restarting FFmpeg at every dropped tick. Export is always sequential.
+    stream.last = None;
     let frames = r.index - stream.next + 1;
     let deadline = std::time::Instant::now() + Duration::from_secs(15);
     let result = (0..frames).try_fold(Vec::new(), |_, _| {
@@ -151,6 +166,10 @@ pub fn frame(body: &[u8]) -> Result<Vec<u8>, String> {
     match result {
         Ok(bytes) => {
             stream.next = r.index.saturating_add(1);
+            let bytes = Arc::new(bytes);
+            if retain_last {
+                stream.last = Some((r.time, Arc::clone(&bytes)));
+            }
             Ok(bytes)
         }
         Err(e) => {

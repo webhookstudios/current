@@ -59,6 +59,8 @@ async function libraryMedia(item) {
 
 // ---------- creating clips ----------
 export async function clipFromPayload(pl) {
+  if (pl.kind === 'artwork') return makeClip('element',{template:'ink-artwork',name:pl.name,
+    duration:Math.max(.5,pl.duration),params:{artwork:pl.source,colors:['#ffffff']}});
   if (pl.kind === 'media') {
     const m = mediaById(pl.id);
     if (!m) return null;

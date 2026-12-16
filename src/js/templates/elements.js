@@ -1,3 +1,7 @@
+import { artElements, fileArt } from './vector-art.js';
+import { vectorElements } from './vector-ink.js';
+import { leader } from './broadcast.js';
+import { board } from './classroom.js';
 // Stickers / animated elements and backgrounds, drawn on a full-frame 2D canvas.
 import { fontStr, roundRect, inout, phase } from './textfx.js';
 import { ease, clamp, hash, rgba, shade } from '../util.js';
@@ -199,12 +203,12 @@ def('Annotate', 'el-loading', 'Loading Dots', { colors: ['#ffffff'], dur: 4 }, (
 });
 def('Overlays', 'el-like-count', 'Likes Counter', { colors: ['#ffffff', '#ff4d6d'], dur: 4 }, (ctx, S) => {
   const k = inout(S, 0, 0.5, 0.4, ease.outBack); if (k <= 0) return;
-  const n = Math.floor(Math.min(1, S.t / 2) ** 2 * (S.params?.count || 9999));
+  const n = Math.floor(Math.min(1, S.t / Math.min(2, S.d * .55)) ** 2 * (S.params?.count ?? 9999));
   ctx.save(); ctx.translate(S.W / 2, S.H / 2); ctx.scale(k, k);
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; roundRect(ctx, -220 * S.u, -70 * S.u, 440 * S.u, 140 * S.u, 70 * S.u); ctx.fill();
   const beat = 1 + Math.max(0, Math.sin(S.t * 8)) * 0.12; ctx.save(); ctx.translate(-130 * S.u, 0); ctx.scale(beat, beat);
   ctx.font = fontStr('Noto Color Emoji', 400, 70 * S.u); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('❤️', 0, 4 * S.u); ctx.restore();
-  ctx.fillStyle = col(S, 0); ctx.font = fontStr('Poppins', 800, 70 * S.u); ctx.textAlign = 'left'; ctx.fillText(n.toLocaleString(), -60 * S.u, 6 * S.u); ctx.restore();
+  ctx.fillStyle = col(S, 0); ctx.font = fontStr('Poppins', 800, 70 * S.u); ctx.textAlign = 'left'; ctx.fillText(n.toLocaleString(), -60 * S.u, 6 * S.u, 250 * S.u); ctx.restore();
 });
 def('Shapes', 'el-badge-burst', 'Starburst Badge', { colors: ['#ffd60a', '#111111'], dur: 4 }, (ctx, S) => {
   const k = inout(S, 0, 0.5, 0.4, ease.outBack); if (k <= 0) return;
@@ -486,13 +490,20 @@ def('Shapes', 'el-corner-frame', 'Corner Accents', { colors: ['#ffffff'], dur: 5
   [[m, m, 1, 1], [S.W - m, m, -1, 1], [m, S.H - m, 1, -1], [S.W - m, S.H - m, -1, -1]].forEach(([x, y, sx, sy]) => { ctx.beginPath(); ctx.moveTo(x, y + L * sy); ctx.lineTo(x, y); ctx.lineTo(x + L * sx, y); ctx.stroke(); });
 });
 
+EL.push(...vectorElements,...artElements);
 export const ELEMENTS = EL;
 export const ELEMENT_CATS = [...new Set(EL.map((e) => e.cat))];
-export const elementById = (id) => EL.find((e) => e.id === id);
+export const elementById = (id) => id===fileArt.id ? fileArt : EL.find((e) => e.id === id);
 
 // =================== Backgrounds ===================
+import { photoBackground, scenePhotos } from './photo-scenes.js';
+
 const BG = [];
 const bg = (cat, id, name, colors, draw) => BG.push({ id, name, cat, colors, dur: 5, draw });
+for (const [id, name] of Object.entries(scenePhotos)) {
+  bg('Photography', 'bg-photo-' + id, name, [], photoBackground(id));
+}
+bg('Animated', 'bg-reel', 'Vintage Film Leader', ['#c4bba6','#171718'], leader);
 const SOLIDS = [['Black', '#000000'], ['White', '#ffffff'], ['Charcoal', '#22252b'], ['Red', '#e63946'], ['Orange', '#f77f00'], ['Yellow', '#ffd60a'], ['Green', '#2dc653'], ['Teal', '#00a6a6'], ['Blue', '#3a86ff'], ['Navy', '#14213d'], ['Purple', '#7b2ff7'], ['Pink', '#ff4d9d'], ['Green Screen', '#00ff00'], ['Blue Screen', '#0047ff']];
 SOLIDS.forEach(([n, c]) => bg('Solid Colors', `bg-${n.toLowerCase().replace(/\W+/g, '-')}`, n, [c], (ctx, S) => { ctx.fillStyle = col(S, 0); ctx.fillRect(0, 0, S.W, S.H); }));
 const GRADS = [['Sunset', '#ff7e5f', '#feb47b'], ['Ocean', '#2193b0', '#6dd5ed'], ['Purple Haze', '#7b2ff7', '#f107a3'], ['Mint', '#00b09b', '#96c93d'], ['Night Sky', '#0f2027', '#2c5364'], ['Peach', '#ffecd2', '#fcb69f'], ['Fire', '#f12711', '#f5af19'], ['Steel', '#485563', '#29323c']];
@@ -693,11 +704,25 @@ bg('Patterns', 'bg-stars-pattern', 'Stars', ['#14213d', '#ffd60a'], (ctx, S) => 
 });
 
 // ---- scenes & textures ----
+bg('Scenes & Textures','bg-notebook','Notebook',['#fff8e6','#91adc2'],(c,S)=>{
+  const {W,H,u}=S;
+  c.fillStyle=col(S,0);c.fillRect(0,0,W,H);
+  c.fillStyle=col(S,1);c.globalAlpha=.47;
+  for(let y=H/2+34*u;y<H;y+=72*u)c.fillRect(0,y,W,2*u);
+  for(let y=H/2-38*u;y>0;y-=72*u)c.fillRect(0,y,W,2*u);
+  c.fillStyle='#cb5252';c.fillRect(W*.077,0,3*u,H);
+  c.globalAlpha=1;c.fillStyle='#484846';
+  for(let y=51*u;y<H;y+=118*u){
+    c.beginPath();c.arc(34*u,y,14*u,0,7);c.fill();
+    c.fillRect(0,y-6*u,35*u,12*u);
+  }
+});
 bg('Scenes & Textures', 'bg-paper', 'Paper', ['#f4efe4', '#d8cfbd'], (ctx, S) => {
   ctx.fillStyle = col(S, 0); ctx.fillRect(0, 0, S.W, S.H);
   for (let i = 0; i < 1400; i++) { ctx.fillStyle = rgba(col(S, 1), 0.15 + hash(i) * 0.25); ctx.fillRect(hash(i + 1) * S.W, hash(i + 2) * S.H, (1 + hash(i + 3) * 18) * S.u, 1.2 * S.u); }
   const g = ctx.createRadialGradient(S.W / 2, S.H / 2, S.H * 0.3, S.W / 2, S.H / 2, S.W * 0.75); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(90,60,20,0.25)'); ctx.fillStyle = g; ctx.fillRect(0, 0, S.W, S.H);
 });
+bg('Scenes & Textures', 'bg-blackboard', 'Schoolhouse', ['#153e37'], board);
 bg('Scenes & Textures', 'bg-chalkboard', 'Chalkboard', ['#2f3e36', '#ffffff'], (ctx, S) => {
   ctx.fillStyle = col(S, 0); ctx.fillRect(0, 0, S.W, S.H);
   for (let i = 0; i < 60; i++) { ctx.strokeStyle = rgba(col(S, 1), 0.03 + hash(i) * 0.04); ctx.lineWidth = (20 + hash(i + 1) * 60) * S.u; ctx.beginPath(); const y = hash(i + 2) * S.H; ctx.moveTo(hash(i + 3) * S.W * 0.5, y); ctx.lineTo(S.W * (0.5 + hash(i + 4) * 0.5), y + (hash(i + 5) - 0.5) * 80 * S.u); ctx.stroke(); }
@@ -724,6 +749,50 @@ bg('Scenes & Textures', 'bg-beach', 'Beach Day', ['#8ecae6', '#f6d6a8'], (ctx, S
 bg('Scenes & Textures', 'bg-concrete', 'Concrete', ['#9a9a9a', '#6b6b6b'], (ctx, S) => {
   ctx.fillStyle = col(S, 0); ctx.fillRect(0, 0, S.W, S.H);
   for (let i = 0; i < 3000; i++) { ctx.fillStyle = rgba(hash(i) > 0.5 ? col(S, 1) : '#c8c8c8', 0.25); const r = (0.5 + hash(i + 1) * 2.5) * S.u; ctx.fillRect(hash(i + 2) * S.W, hash(i + 3) * S.H, r, r); }
+});
+
+// Print-inspired backgrounds for the record sleeve, comic and notebook sets.
+bg('Scenes & Textures', 'bg-sleeve', 'Record Sleeve', ['#211c35','#62517b'], (ctx,S) => {
+  const { W,H,u,t } = S;
+  ctx.fillStyle = col(S,0); ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle = col(S,1); ctx.lineWidth = 2*u;
+  for (const side of [0,1]) {
+    for (let i=0; i<18; i++) {
+      const r = (132 + 13*i + 9*Math.sin(t*0.8+i*0.16))*u;
+      ctx.beginPath(); ctx.arc(W*side,H*side,r,0,2*Math.PI); ctx.stroke();
+    }
+  }
+});
+
+bg('Scenes & Textures', 'bg-newsprint', 'Newsprint', ['#f7dc94','#cb6b39'], (ctx,S) => {
+  const { W,H,u,t } = S;
+  ctx.fillStyle = col(S,0); ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = col(S,1);
+  const step = 28*u;
+  ctx.beginPath();
+  for (let row=0; row*step < H+step; row++) {
+    for (let x=(row%2)*step/2; x<W+step; x+=step) {
+      const y = row*step;
+      const r = u*(1.4 + 8*Math.pow(Math.abs(x/W+y/H-1),2) + 0.7*Math.sin(x/W*6+t));
+      ctx.moveTo(x+r,y); ctx.arc(x,y,r,0,2*Math.PI);
+    }
+  }
+  ctx.fill();
+});
+
+bg('Scenes & Textures', 'bg-journal', 'Journal Margin', ['#203e39','#94b9a4'], (ctx,S) => {
+  const { W,H,u,t } = S;
+  ctx.fillStyle = col(S,0); ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle = col(S,1); ctx.lineWidth = 2*u;
+  for (let i=0;i<19;i++) {
+    ctx.beginPath();
+    for (let j=0;j<=80;j++) {
+      const v = j/80;
+      const x = 0.9 + 0.012*i + 0.09*Math.sin(6*v+i*0.07+0.12*t) + 0.03*Math.cos(14*v+0.15*i);
+      ctx.lineTo(x*W,v*H);
+    }
+    ctx.stroke();
+  }
 });
 
 export const BACKGROUNDS = BG;

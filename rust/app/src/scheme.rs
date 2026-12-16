@@ -75,6 +75,47 @@ fn native_call(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
             Err(e) => plain(StatusCode::INTERNAL_SERVER_ERROR, &e),
         };
     }
+    if call == "export-gpu-ready" {
+        return if crate::gpu::hardware_available() {
+            plain(StatusCode::OK, "ok")
+        } else {
+            plain(StatusCode::SERVICE_UNAVAILABLE, "Hardware GPU unavailable")
+        };
+    }
+    if matches!(call, "export-gpu-frame" | "preview-gpu-frame") {
+        use crate::gpu::ExportError;
+        let result = if call == "preview-gpu-frame" {
+            crate::gpu::preview(req.body())
+        } else {
+            crate::gpu::export(req.body())
+        };
+        return match result {
+            Ok(bytes) => Response::builder()
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .header(header::CACHE_CONTROL, "no-store")
+                .body(bytes)
+                .unwrap(),
+            Err(ExportError::Failed(e)) => plain(StatusCode::INTERNAL_SERVER_ERROR, &e),
+            Err(ExportError::Unavailable(e)) => plain(StatusCode::SERVICE_UNAVAILABLE, &e),
+            Err(ExportError::Unsupported(e)) => plain(StatusCode::UNPROCESSABLE_ENTITY, &e),
+        };
+    }
+    if call == "gpu-grade" {
+        let value = |key: &str| arg(key).parse::<f32>().unwrap_or(0.0);
+        return match crate::gpu::grade_rgba(
+            req.body(),
+            value("exposure"),
+            value("brightness"),
+            value("contrast"),
+        ) {
+            Ok(bytes) => Response::builder()
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .header(header::CACHE_CONTROL, "no-store")
+                .body(bytes)
+                .unwrap(),
+            Err(e) => plain(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        };
+    }
     let result = match call {
         "decode-close" => crate::decoder::close(arg("id")),
         "cache-write" => crate::commands::cache_write(&arg("name"), req.body()),

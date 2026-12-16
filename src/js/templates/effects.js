@@ -1,3 +1,4 @@
+import { filmEffects } from './film-effects.js';
 // Video effects (GLSL passes) and color filters (presets for the grade shader).
 
 export const EFFECT_HEADER = `#version 300 es
@@ -190,6 +191,7 @@ add('Retro', 'cassette', 'Camcorder Look', `vec2 q = uv + vec2(sin(uv.y * 400.0 
   vec3 col = c.rgb; col = mix(col, vec3(luma(col)), 0.2 * uAmt); col *= vec3(1.06, 1.0, 0.92); col += (rand(uv * uRes + uTime) - 0.5) * 0.08 * uAmt;
   float v = 1.0 - smoothstep(0.5, 1.0, length(uv - 0.5) * 1.4) * 0.5 * uAmt; return vec4(col * v, c.a);`, 0.8);
 
+E.push(...filmEffects);
 export const EFFECTS = E;
 export const EFFECT_CATS = [...new Set(E.map((e) => e.cat))];
 export const effectById = (id) => E.find((e) => e.id === id);

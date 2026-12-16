@@ -1,12 +1,15 @@
 // Export: settings dialog, offline audio mixdown, frame-by-frame render piped to the native encoder.
-import { h, icon, fmtTime, fmtBytes, clamp, nextFrame } from '../util.js';
+import { h, icon, fmtTime, fmtBytes, clamp, nextFrame, hexToRgb } from '../util.js';
 import { ducks, duckCurve } from '../engine/duck.js';
 import { store, projectDuration, mediaById } from '../state.js';
 import { app } from '../actions.js';
 import { modal, toast } from './widgets.js';
 import { decodeFile, buildChain, encodeWav } from '../engine/audio.js';
 import { playPath } from '../engine/media.js';
-import { sortedByTrack, sourceTime, visualStack } from '../engine/scene.js';
+import { nativePlacement, nativeTransition } from '../engine/native-composition.js';
+import { imageMatte } from '../engine/motion-fx.js';
+import { visualSource, sortedByTrack, sourceTime, visualStack } from '../engine/scene.js';
+import { BLEND_MODES, drawTemplateTo, templateOf } from '../engine/renderer.js';
 import { captionClips, captionsSrt, CAPTION_MODES, captionMode } from './captions.js';
 
 const FORMATS = [
@@ -75,37 +78,184 @@ export function openExport() {
 // independent positions in the same file, so key streams by clip, not path.
 class ExportFrames {
   frames = new Map();
+  streams = new Set();
+  cachedImages = new Set();
+  imageIds = new WeakMap();
+  nextImageId = 1;
+  raster = null;
+  gpuReady = null;
 
   source = (c) => this.frames.get(c.id) || app.player.source(c);
 
   async releaseExcept(active) {
-    for (const id of this.frames.keys()) {
+    for (const id of this.streams) {
       if (active?.has(id)) continue;
-      this.frames.delete(id);
       await window.native.decodeClose(id);
+      this.frames.delete(id);
+      this.streams.delete(id);
     }
   }
 
-  async prepare(p, byTrack, index, fps) {
+  async prepare(stack, index, fps) {
     const t = index / fps;
+    for (const {state} of stack) for (const layer of [state.a,state.b]) {
+      const m = layer?.anim?.matte;
+      if (imageMatte(m) && !this.source({type:'image',mediaId:m.mediaId})?.el)
+        throw new Error('Select an available image for the animated matte on ' + layer.name);
+    }
     if (!window.native.decodeFrame) return app.player.prepareExact(t);
     const active = new Map();
-    for (const { state } of visualStack(p, t, byTrack)) {
-      for (const c of [state.a, state.b]) if (c?.type === 'video') active.set(c.id, c);
+    for (const { state } of stack) {
+      for (const layer of [state.a, state.b]) {
+        const c = visualSource(layer);
+        if (c?.type === 'video') active.set(c.id, c);
+        if (c?.embedded && c.type === 'image' && !this.source(c)?.el)
+          throw new Error('Journal photo unavailable. Relink or replace the photo before exporting.');
+      }
     }
     await this.releaseExcept(active);
     for (const [id, c] of active) {
-      const m = mediaById(c.mediaId);
-      if (!m?.width || !m.height) throw new Error('Missing video metadata for ' + (m?.name || id));
-      const time = sourceTime(c, t, m.duration);
+      const request = this.request(c, index, fps);
       // Hold the boundary frame while a transition extends past the media.
-      if (this.frames.get(id)?.time === time) continue;
-      const el = await window.native.decodeFrame({
-        id, path: m.path || playPath(m), width: m.width, height: m.height,
-        time, rate: fps / (c.speed || 1), index,
-      });
-      this.frames.set(id, { el, w: m.width, h: m.height, time });
+      if (this.frames.get(id)?.time === request.time) continue;
+      this.streams.add(id);
+      const el = await window.native.decodeFrame(request);
+      this.frames.set(id, { el, w: request.width, h: request.height, time: request.time });
     }
+  }
+
+  request(c, index, fps) {
+    const m = mediaById(c.mediaId);
+    if (!m?.width || !m.height) throw new Error('Missing video metadata for ' + (m?.name || c.id));
+    return {
+      id: c.id, path: m.path || playPath(m), width: m.width, height: m.height,
+      time: sourceTime(c, index / fps, m.duration), rate: fps / (c.speed || 1), index,
+    };
+  }
+
+  nativeLayer(clip, index, o) {
+    const { width, height } = o;
+    let source, raster;
+    if (clip.type === 'video') {
+      const video = this.request(clip, index, o.fps);
+      // Keep a boundary frame already held by WebGL instead of seeking again.
+      if (this.frames.get(clip.id)?.time === video.time) return null;
+      source = { kind: 'video', ...video };
+    } else if (clip.type === 'image') {
+      const still = this.source(clip);
+      if (!still?.w || !still.h) return null;
+      let image = this.imageIds.get(still.el);
+      if (image === undefined) {
+        image = this.nextImageId++;
+        this.imageIds.set(still.el, image);
+      }
+      source = { kind: 'pixels', width: still.w, height: still.h, image };
+      raster = still.el;
+    } else if (['title', 'element', 'background'].includes(clip.type) && templateOf(clip)) {
+      source = { kind: 'pixels', width, height, premultiply: true };
+      raster = clip;
+    } else return null;
+    const options = nativePlacement(clip, index / o.fps, width, height, source.width, source.height);
+    return options && { source, ...options, raster };
+  }
+
+  rasterize(layer, raster, t) {
+    const { width, height, premultiply } = layer.source;
+    this.raster ||= document.createElement('canvas');
+    const ctx = this.raster.getContext('2d', { willReadFrequently: true });
+    // Reset styles, clips and paths before drawing a different template.
+    if (this.raster.width !== width || this.raster.height !== height || !ctx.reset) {
+      this.raster.width = width;
+      if (this.raster.height !== height) this.raster.height = height;
+    } else ctx.reset();
+    if (premultiply) drawTemplateTo(ctx, raster, width, height, t);
+    else ctx.drawImage(raster, 0, 0);
+    return ctx.getImageData(0, 0, width, height).data;
+  }
+
+  releaseRaster() {
+    if (this.raster) this.raster.width = 0;
+    this.raster = null;
+  }
+
+  async nativeFrame(p, stack, index, o, preview, profile) {
+    const tracks = [];
+    const active = new Set();
+    let bytes = 0;
+    let uploadBytes = 0;
+    const images = new Set();
+    for (const { state: { a, b, p: progress, tr } } of stack) {
+      if (o.captions === 'file' && (a?.caption || b?.caption)) continue;
+      const transition = nativeTransition(tr);
+      if (tr && !transition) return null;
+      const left = a && this.nativeLayer(a, index, o);
+      const right = b && this.nativeLayer(b, index, o);
+      if ((a && !left) || (b && !right)) return null;
+      for (const layer of [left, right]) {
+        if (!layer) continue;
+        const { id, width, height } = layer.source;
+        if (layer.source.kind === 'video') active.add(id);
+        else if (layer.source.image === undefined || !images.has(layer.source.image)) {
+          const image = layer.source.image;
+          if (image === undefined || !this.cachedImages.has(image)) uploadBytes += width * height * 4;
+          if (image !== undefined) images.add(image);
+        }
+        bytes += width * height * 4;
+      }
+      const blend = Math.max(0, BLEND_MODES.indexOf((b || a)?.blend));
+      tracks.push({ left, right, transition, progress: progress ?? 0, blend });
+    }
+    // Bound the packed source buffer and the number of sequential shader layers.
+    if (tracks.length > 8 || bytes > 128 * 1024 * 1024 || uploadBytes > 64 * 1024 * 1024) return null;
+    if (uploadBytes) {
+      this.gpuReady ??= await window.native.exportGpuReady();
+      if (!this.gpuReady) return false;
+    }
+    const rasterStart = profile ? performance.now() : 0;
+    const payload = [];
+    const offsets = new Map();
+    let offset = 0;
+    try {
+      for (const { left, right } of tracks) {
+        for (const layer of [left, right]) {
+          if (!layer?.raster) continue;
+          const { image } = layer.source;
+          const raster = layer.raster;
+          delete layer.raster;
+          if (image !== undefined && this.cachedImages.has(image)) continue;
+          if (image !== undefined && offsets.has(image)) {
+            layer.source.offset = offsets.get(image);
+            continue;
+          }
+          const data = this.rasterize(layer, raster, index / o.fps);
+          layer.source.offset = offset;
+          if (image !== undefined) offsets.set(image, offset);
+          payload.push(data);
+          offset += data.byteLength;
+        }
+      }
+    } catch (error) {
+      if (error.name === 'SecurityError' || error.name === 'IndexSizeError') return null;
+      throw error;
+    }
+    if (profile) {
+      profile.rasterMs += performance.now() - rasterStart;
+      profile.rasterBytes += offset;
+    }
+    if (!uploadBytes) this.releaseRaster();
+    await this.releaseExcept(active);
+    for (const id of active) {
+      this.streams.add(id);
+      this.frames.delete(id);
+    }
+    const { width, height } = o;
+    const dispatchStart = profile ? performance.now() : 0;
+    const result = await window.native.exportGpuFrame({
+      tracks, size: [width, height], background: hexToRgb(p.background || '#000000'), preview,
+    }, payload);
+    if (profile) profile.nativeRequestMs += performance.now() - dispatchStart;
+    if (result) this.cachedImages = images;
+    return result;
   }
 }
 
@@ -131,31 +281,57 @@ export async function run(o) {
   player.suspended = true;
   player.muteAll(true);
   const t0 = performance.now();
+  const profile = o.onProfile && {
+    rasterMs: 0, rasterBytes: 0, nativeRequestMs: 0, nativeFrames: 0,
+    webglRenderMs: 0, webglDecodeMs: 0, webglEncodeMs: 0, webglFrames: 0,
+  };
   try {
     const wav = await mixAudio(p, dur);
     if (o.format === 'mp3' && !wav) throw new Error('There is no audio to export.');
     if (cancelled) throw new Error('cancelled');
     await window.native.exportStart({ path: o.path, format: o.format, width: o.width, height: o.height, fps: o.fps, quality: o.quality, audioWav: wav });
     if (o.format !== 'mp3') {
-      comp.setSize(o.width, o.height);
-      if (comp.W !== o.width || comp.H !== o.height) throw new Error('Size mismatch');
       const byTrack = sortedByTrack(p);
-      const px = new Uint8Array(o.width * o.height * 4);
+      let px;
+      let nativeEnabled = !!window.native.exportGpuFrame;
       const pctx = preview.getContext('2d');
       let snap = null;
       for (let i = 0; i < total; i++) {
         if (cancelled) throw new Error('cancelled');
         const t = i / o.fps;
-        await frames.prepare(p, byTrack, i, o.fps);
-        comp.setSize(o.width, o.height);
-        comp.render(p, t, frames.source, { byTrack, offscreen: true, keepTextures: true, skip: o.captions === 'file' ? (c) => c.caption : null });
-        comp.readPixels(px);
-        await window.native.exportFrame(px);
-        if (i % 15 === 0) {
-          // the preview comes from the pixels just read (upside down, as read), not from the visible canvas: every
-          // frame is rendered the same way, and the page never draws to the screen mid-export
+        const makePreview = i % 15 === 0;
+        const stack = visualStack(p, t, byTrack);
+        const nativePixels = nativeEnabled ? await frames.nativeFrame(p, stack, i, o, makePreview, profile) : null;
+        if (nativePixels === false) nativeEnabled = false;
+        if (nativePixels && profile) profile.nativeFrames++;
+        if (!nativePixels) {
+          frames.releaseRaster();
+          let started = profile ? performance.now() : 0;
+          await frames.prepare(stack, i, o.fps);
+          if (profile) {
+            profile.webglDecodeMs += performance.now() - started;
+            started = performance.now();
+          }
+          comp.setSize(o.width, o.height);
+          if (comp.W !== o.width || comp.H !== o.height) throw new Error('Size mismatch');
+          comp.render(p, t, frames.source, { byTrack, stack, fps: o.fps, offscreen: true, skip: o.captions === 'file' ? (c) => c.caption : null });
+          px ||= new Uint8Array(o.width * o.height * 4);
+          comp.readPixels(px);
+          if (profile) {
+            profile.webglRenderMs += performance.now() - started;
+            started = performance.now();
+          }
+          await window.native.exportFrame(px);
+          if (profile) {
+            profile.webglEncodeMs += performance.now() - started;
+            profile.webglFrames++;
+          }
+        }
+        if (makePreview) {
+          // Both renderers supply bottom-row-first pixels. Keep preview draws off the editor canvas.
+          const pixels = nativePixels || px;
           if (!snap || snap.width !== o.width || snap.height !== o.height) { snap = document.createElement('canvas'); snap.width = o.width; snap.height = o.height; }
-          snap.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength), o.width, o.height), 0, 0);
+          snap.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength), o.width, o.height), 0, 0);
           pctx.save(); pctx.translate(0, preview.height); pctx.scale(1, -1); pctx.drawImage(snap, 0, 0, preview.width, preview.height); pctx.restore();
           const done = (i + 1) / total;
           const el = (performance.now() - t0) / 1000;
@@ -187,10 +363,12 @@ export async function run(o) {
     if (e.message !== 'cancelled') modal({ title: 'Export failed', body: h('div.hint', { style: { width: '480px', whiteSpace: 'pre-wrap', userSelect: 'text' } }, e.message), actions: [{ label: 'OK', primary: true, run: (c) => c() }] });
     else toast('Export cancelled');
   } finally {
+    frames.releaseRaster();
     await frames.releaseExcept().catch(console.warn);
     player.suspended = false;
     player.muteAll(false);
     player.seek(store.time);
+    o.onProfile?.(profile);
   }
 }
 

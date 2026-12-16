@@ -1,7 +1,8 @@
+import { vectorImport } from './vector-art.js';
 // Left panel: Media, Audio, Titles, Transitions, Effects, Filters, Stickers.
 import { h, icon, fmtDur, fileUrl } from '../util.js';
 import { store, ASPECTS } from '../state.js';
-import { TITLES, TITLE_CATS } from '../templates/titles.js';
+import { TITLES, TITLE_CATS, titleById } from '../templates/titles.js';
 import { TRANSITIONS, TRANSITION_CATS } from '../templates/transitions.js';
 import { EFFECTS, EFFECT_CATS, FILTERS, FILTER_CATS } from '../templates/effects.js';
 import { ELEMENTS, ELEMENT_CATS, BACKGROUNDS, BACKGROUND_CATS } from '../templates/elements.js';
@@ -10,9 +11,10 @@ import { thumbs } from '../engine/media.js';
 import { PACKS, PACK_CATS } from '../templates/packs.js';
 import { SECTION_CATS } from '../templates/sequences.js';
 import { insertItem, importPaths, app } from '../actions.js';
-import { drawPreview, makeThumbCanvas } from './previews.js';
+import { drawPreview, makeThumbCanvas, postersReady, plainBacking } from './previews.js';
+import { previewThemes, previewSubject, samplePair, projectSample, shotsFor, shotNames, motionShot } from './preview-media.js';
 import { dnd } from './dnd.js';
-import { showMenu, toast } from './widgets.js';
+import { showMenu, toast, modal } from './widgets.js';
 
 export const TABS = [
   { id: 'media', label: 'Media', icon: 'media' },
@@ -37,7 +39,54 @@ export function toggleFavorite(kind, id) {
   try { localStorage.setItem(FAV_KEY, JSON.stringify([...favs])); } catch { /* still works for this session */ }
   return favs.has(k);
 }
-let root, grid, catsEl, searchEl, observer;
+let root, grid, catsEl, searchEl, observer, previewBar, previewSelect;
+let choice = 'auto', projectRefs = [], mediaReady = postersReady;
+let originalPacks, shotChoice = '', shotSelect;
+
+function updatePreviewBar() {
+  const packs = state.tab === 'pack';
+  previewBar.hidden = ['media', 'audio', 'background'].includes(state.tab) ||
+    (packs && ['Education','Professional'].includes(state.cat.pack)) ||
+    (state.tab === 'element' && /^(Emoji|Annotate|Arrows|Shapes)/.test(state.cat.element)) ||
+    (state.tab === 'title' && state.cat.title === 'Callouts');
+  if (previewBar.hidden) return;
+  const media = store.project.media.filter(m => ['image','video'].includes(m.type) && !m.missing);
+  const option = (value, label) => h('option', { value }, label);
+  const files = media.map(m => option('media:' + m.id, m.name));
+  previewSelect.replaceChildren(...(packs ? [option('original', 'Original background')] : []),
+    option('auto', 'Suggested by theme'),
+    h('optgroup', { label: 'Sample media' }, previewThemes.map(theme => option(theme, theme))),
+    ...(files.length ? [h('optgroup', { label: 'Project media' }, files)] : []));
+  const selected = media.findIndex(m => 'media:' + m.id === choice);
+  if (choice.startsWith('media:') && selected < 0) choice = 'auto';
+  // Hand-designed intro/outro covers open as authored. Subject sections
+  // initially show their themes. Respect an explicit selection in either.
+  const covers = ['Intros','Outros'].includes(state.cat.pack);
+  const original = originalPacks ?? (covers && choice === 'auto');
+  previewSelect.value = packs && original ? 'original' : choice;
+  const shots = shotsFor(previewSelect.value);
+  shotSelect.hidden = !shots.length;
+  if (shots.length) {
+    shotSelect.replaceChildren(option('', 'Variety'), ...shots.map(id =>
+      option(id, shotNames[id] + (motionShot(id) ? ' · Video' : ''))));
+    shotSelect.value = shotChoice;
+  }
+  if (selected >= 0 && previewSelect.value !== 'original') {
+    projectRefs = [projectSample(media[selected])];
+    if (state.tab === 'transition' && media.length > 1) projectRefs.push(projectSample(media[(selected+1)%media.length]));
+    mediaReady = Promise.all([postersReady, ...projectRefs.map(ref => ref.ready)]);
+  }
+}
+
+function cardMedia(item) {
+  if (item.kind === 'pack' && (previewSelect.value === 'original' || !item.layers.some(l => l.kind === 'title'))) return;
+  if (item.kind === 'pack' && choice === 'auto' && !projectRefs.length &&
+      (item.id.endsWith('-arcade') || item.layers.some(l => l.kind === 'background' && (l.id.startsWith('bg-photo-') || l.id === 'bg-blackboard') ||
+        l.kind === 'title' && /-(editorial|slate)$/.test(l.id)))) return;
+  if (item.kind === 'background' || plainBacking(item) || item.authored) return;
+  if (projectRefs.length) return [projectRefs[0], projectRefs[1] || 'lake'];
+  return samplePair(item, choice, shotChoice);
+}
 
 export function initLibrary(el) {
   root = el;
@@ -46,7 +95,20 @@ export function initLibrary(el) {
   searchEl = h('input', { type: 'text', placeholder: 'Search', oninput: () => { state.q = searchEl.value.trim().toLowerCase(); renderGrid(); } });
   const importBtn = h('button.btn.small', { onclick: doImport, title: 'Import media files' }, icon('upload', 15), 'Import');
   grid = h('div.grid');
-  const main = h('div.lib-main', h('div.lib-head', h('div.search', icon('search', 15), searchEl), importBtn), grid);
+  previewSelect = h('select', { 'aria-label': 'Preview background', onchange: () => {
+    originalPacks = state.tab === 'pack' ? previewSelect.value === 'original' : undefined;
+    if (previewSelect.value !== 'original') {
+      choice = previewSelect.value;
+      shotChoice = '';
+    }
+    renderGrid();
+  } });
+  shotSelect = h('select', { 'aria-label': 'Preview shot', onchange: () => {
+    shotChoice = shotSelect.value;
+    renderGrid();
+  } });
+  previewBar = h('div.preview-media', { title: 'Changes library previews only. Transitions use the next project item as the second shot when available.' }, 'Preview on', previewSelect, shotSelect);
+  const main = h('div.lib-main', h('div.lib-head', h('div.search', icon('search', 15), searchEl), importBtn), previewBar, grid);
   root.append(tabs, h('div.lib-body', catsEl, main));
   // file drops from the desktop
   grid.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); grid.classList.add('drop-glow'); } });
@@ -60,7 +122,10 @@ export function initLibrary(el) {
     await importPaths(paths);
   });
   observer = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.__paint?.(); observer.unobserve(en.target); } }), { root: grid, rootMargin: '200px' });
-  store.on('media', () => { if (state.tab === 'media') renderGrid(); });
+  store.on('media', () => {
+    if (state.tab === 'media' || choice.startsWith('media:')) renderGrid();
+    else if (state.tab !== 'audio') updatePreviewBar();
+  });
   store.on('brand', () => { if (state.tab !== 'media' && state.tab !== 'audio') renderGrid(); });
   store.on('change', (k) => { if (state.tab === 'media' && k === 'history') renderGrid(); });
   setTab('media');
@@ -111,7 +176,7 @@ function libraryFor(tab) {
 
 function itemsFor(tab, cat) {
   if (cat === FAV) return libraryFor(tab).filter((x) => isFavorite(x.kind, x.id));
-  const all = (list, kind) => list.filter((x) => cat === 'All' || x.cat === cat).map((x) => ({ ...x, kind }));
+  const all = (list, kind) => list.filter((x) => cat === 'All' || x.cat === cat || (kind === 'title' && x.role === cat)).map((x) => ({ ...x, kind }));
   switch (tab) {
     case 'media':
       if (cat === 'Project Media') return store.project.media.filter((m) => m.type !== 'audio').map((m) => ({ kind: 'media', id: m.id, name: m.name, m }));
@@ -145,13 +210,20 @@ function usedIds() {
 
 export function renderGrid() {
   if (!grid) return;
+  observer.disconnect();
+  projectRefs.forEach(ref => ref.stop());
+  projectRefs = [];
+  mediaReady = postersReady;
+  updatePreviewBar();
+  grid.classList.toggle('text-cards', state.tab === 'title' || state.tab === 'pack');
   const cat = state.cat[state.tab];
   let items = state.q
     ? catsFor(state.tab).filter((c) => c !== 'All' && c !== FAV).flatMap((c) => itemsFor(state.tab, c))
     : itemsFor(state.tab, cat);
-  if (state.q) items = items.filter((i, idx, arr) => i.name.toLowerCase().includes(state.q) && arr.findIndex((x) => x.id === i.id) === idx);
+  if (state.q) items = items.filter((i, idx, arr) => (i.kind === 'title' ? [i.cat, i.name, i.role].join(' ') : i.name).toLowerCase().includes(state.q) && arr.findIndex((x) => x.id === i.id) === idx);
   const used = usedIds();
   const kids = [];
+  if(state.tab==='element' && cat==='Vector Ink' && !state.q) kids.push(vectorImport(insertItem));
   if ((state.tab === 'media' && cat === 'Project Media') || (state.tab === 'audio' && cat === 'Project Audio')) {
     if (!state.q) kids.push(h('div.import-tile', { onclick: doImport }, icon('upload', 22), 'Import media', h('span.hint', 'or drop files here')));
   }
@@ -170,6 +242,75 @@ export function renderGrid() {
   if (!items.length && state.q) kids.push(h('div.empty-note', 'Nothing matches that search.'));
   if (!items.length && cat === FAV && !state.q) kids.push(h('div.empty-note', 'Nothing starred yet. Hover over anything in this tab and click its star to keep it here.'));
   grid.replaceChildren(...kids);
+}
+
+// Enlarged, pausable proof with selectable text for details too small to fit
+// on a library card. Start on the settled frame instead of a blank entrance.
+function inspectTemplate(it, pair, midT, trigger) {
+  const canvas = makeThumbCanvas(1280);
+  const duration = it.dur || 5;
+  const labels = it.kind === 'pack'
+    ? it.layers.filter(l => l.kind === 'title').flatMap(l => l.texts || titleById(l.id)?.texts || [])
+    : it.texts || [];
+  const copy = h('div.proof-copy', labels.filter(Boolean).map(text => h('div', String(text))));
+  const play = h('button.btn.small', { type: 'button' }, 'Play');
+  const scrub = h('input', { type: 'range', min: 0, max: duration, step: 0.01, 'aria-label': 'Preview time' });
+  const time = h('span');
+  const formats = { '16:9': [1280,720], '9:16': [720,1280], '1:1': [720,720] };
+  const format = h('select', { 'aria-label': 'Preview aspect ratio' },
+    Object.keys(formats).map(label => h('option', label)));
+  const controls = h('div.proof-controls', play, scrub, time, format);
+  format.onchange = () => {
+    [canvas.width, canvas.height] = formats[format.value];
+    paint(position, !!raf);
+  };
+  const refs = [...projectRefs];
+  let raf = 0, position = midT;
+  const paint = (t, moving) => {
+    position = t;
+    scrub.value = t;
+    time.textContent = t.toFixed(1) + ' / ' + duration + ' s';
+    drawPreview(canvas, it.kind, it.id, t, duration, undefined, moving ? t : undefined, pair);
+  };
+  function pause() {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    play.textContent = 'Play';
+    refs.forEach(ref => ref.stop());
+  }
+  play.onclick = () => {
+    if (raf) { pause(); return; }
+    const start = performance.now() - position*1000;
+    play.textContent = 'Pause';
+    const tick = now => {
+      if (!canvas.isConnected) { pause(); return; }
+      paint(((now-start)/1000) % duration, true);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  };
+  scrub.oninput = () => { pause(); paint(Number(scrub.value), false); };
+  if (it.kind === 'pack' && pair) {
+    const original = h('input', { type: 'checkbox' });
+    const sample = pair;
+    original.onchange = () => {
+      pause();
+      pair = original.checked ? undefined : sample;
+      paint(position, false);
+    };
+    controls.append(h('label', original, ' Original background'));
+  }
+  modal({
+    title: it.name, width: 'min(1050px, 94vw, 110vh)',
+    body: h('div.template-proof', canvas, controls, copy),
+    actions: [{ label: 'Add to timeline', primary: true, run: close => {
+      close();
+      insertItem({ kind: it.kind, id: it.id }).catch(err => toast(err.message, 'err'));
+    } }],
+    onClose: () => { pause(); trigger.focus({preventScroll:true}); },
+  });
+  paint(position, false);
+  play.focus();
 }
 
 function card(it, used) {
@@ -193,18 +334,50 @@ function card(it, used) {
     if (preview.id === it.id) { btn.classList.add('playing'); btn.replaceChildren(icon('pause', 18)); preview.btn = btn; }
     thumb = h('div.thumb', icon(it.cat === 'Music' || it.kind === 'media' ? 'audio' : 'zap', 26), btn, h('span.badge', fmtDur(dur)));
   } else {
-    const cv = makeThumbCanvas();
+    const hasText = it.kind === 'title' || it.kind === 'pack';
+    const cv = makeThumbCanvas(hasText ? 480 : 320);
     thumb = h('div.thumb', cv);
-    const midT = it.kind === 'pack' ? Math.min(2.4, it.dur * 0.5) : it.kind === 'transition' ? 1.0 : it.kind === 'title' ? Math.min(2.2, (it.dur || 5) * 0.5) : it.kind === 'element' ? 1.5 : 1.5;
-    thumb.__paint = () => drawPreview(cv, it.kind, it.id, midT, it.dur);
+    const midT = it.kind === 'pack' ? Math.min(2.4, it.dur * 0.5) : it.kind === 'transition' ? (it.id === 'tr-meridian' ? 0.28 : 1.0) : it.kind === 'title' ? Math.min(2.2, (it.dur || 5) * 0.5) : it.kind === 'element' ? 1.5 : 1.5;
+    const pair = cardMedia(it);
+    if (pair) {
+      const label = typeof pair[0] === 'string' ? shotNames[pair[0]] : previewSelect.selectedOptions[0]?.textContent;
+      const theme = choice === 'auto' ? previewSubject(it) + ' · ' : '';
+      thumb.title = theme + label + (it.kind === 'pack' ? ' (preview only)' : '');
+    }
+    if (hasText) {
+      thumb.tabIndex = 0;
+      thumb.setAttribute('role','button');
+      thumb.setAttribute('aria-label','Enlarge ' + it.name);
+      thumb.title = 'Enlarge preview' + (thumb.title ? ' · ' + thumb.title : '');
+      const open = () => {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        paintPoster();
+        inspectTemplate(it, pair, midT, thumb);
+      };
+      thumb.addEventListener('click', open);
+      thumb.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault(); e.stopPropagation(); open();
+      });
+    }
+    const paintPoster = () => drawPreview(cv, it.kind, it.id, midT, it.dur, undefined, undefined, pair);
+    thumb.__paint = () => mediaReady.then(() => {
+      if (!raf && cv.isConnected) paintPoster();
+    });
     observer.observe(thumb);
     let raf = 0, t0 = 0;
     thumb.addEventListener('mouseenter', () => {
       t0 = performance.now();
-      const loop = () => { const t = (performance.now() - t0) / 1000; drawPreview(cv, it.kind, it.id, it.kind === 'transition' ? t : t % (it.dur || 5), it.dur); raf = requestAnimationFrame(loop); };
+      const loop = () => {
+        if (!cv.isConnected) { raf = 0; return; }
+        const t = (performance.now() - t0) / 1000;
+        drawPreview(cv, it.kind, it.id, it.kind === 'transition' ? t : t % (it.dur || 5), it.dur, undefined, t, pair);
+        raf = requestAnimationFrame(loop);
+      };
       raf = requestAnimationFrame(loop);
     });
-    thumb.addEventListener('mouseleave', () => { cancelAnimationFrame(raf); drawPreview(cv, it.kind, it.id, midT, it.dur); });
+    thumb.addEventListener('mouseleave', () => { cancelAnimationFrame(raf); raf = 0; projectRefs.forEach(ref => ref.stop()); paintPoster(); });
   }
   const addBtn = h('button.add', { title: 'Add to timeline', onclick: (e) => { e.stopPropagation(); insertItem(pl).catch((err) => toast(err.message, 'err')); } }, icon('plus', 15));
   let star = null;
@@ -244,7 +417,7 @@ function card(it, used) {
 }
 
 function removeMedia(id) {
-  const n = store.project.clips.filter((c) => c.mediaId === id).length;
+  const n = store.project.clips.filter((c) => c.mediaId === id || c.params?.journal?.mediaId === id || c.anim?.matte?.mediaId === id).length;
   if (n) { toast(`Used by ${n} clip${n > 1 ? 's' : ''} on the timeline. Delete those first.`, 'err'); return; }
   store.project.media = store.project.media.filter((m) => m.id !== id);
   store.dirty = true;

@@ -1,80 +1,109 @@
-// Starter video templates offered on the start screen. New projects start blank unless one is picked.
-// Each builds a timeline from an intro, placeholder scenes (swap in your own clips by dropping them on
-// the main track), optional title overlays, an outro and a music bed.
-//   introTexts: optional replacement text for the intro's main title.
-//   scene: [label, seconds, background, transitionIn, overlay]  overlay: [titleId, texts] shown on top
-
-export const PROJECT_TEMPLATES = [
+// Each starter's cover and closing card are editable sequences. The thumbnail
+// and the timeline use the same pack ID. Scene overlays stay on separate tracks.
+const starters = [
   {
-    id: 'vlog', name: 'Vlog', aspect: '16:9', music: 'm-acoustic', preview: 'intro-vlog',
-    desc: 'Friendly intro, three scenes with captions, and an end screen with subscribe.',
-    intro: 'intro-vlog', outro: 'outro-endscreen',
-    scenes: [['Your opening shot', 6, 'bg-g-sunset', 'whip-pan', ['lt-pill', ['Your Name', 'Vlog · Day 1']]], ['Main moment', 8, 'bg-g-ocean', 'whip-pan', ['sub-box', ['Add a caption here']]], ['Wrap up', 6, 'bg-g-peach', 'dissolve', null]],
+    id: 'vlog', name: 'Vlog', music: 'm-acoustic', style: 'postcard',
+    desc: 'A handwritten day journal with a location, a caption and a closing note.',
+    cover: ['#f6e9d1', 'open-postcard', ['Sunday market', 'LISBON   /   DAY 12'], ['#a43b27','#3a3631']],
+    end: ['See you Sunday', 'NEW FILMS EVERY WEEK'],
+    scenes: [['Market entrance', 6, ['lt-postcard', ['Alfama', 'LISBON']]], ['Market stall', 8, ['sub-postcard', ['We got there just before noon.']]], ['Walk home', 6]],
   },
   {
-    id: 'travel', name: 'Travel Montage', aspect: '16:9', music: 'm-inspire', preview: 'intro-travel',
-    desc: 'Location titles over quick cuts with light-leak transitions.',
-    intro: 'intro-travel', outro: 'outro-travel',
-    scenes: [['City', 4, 'bg-night-city', 'light-leak', ['lt-location', ['Lisbon, Portugal', '38.72° N, 9.14° W']]], ['Coast', 4, 'bg-beach', 'light-leak', ['lt-location', ['Algarve Coast', '37.02° N, 7.93° W']]], ['Mountains', 4, 'bg-mountains', 'light-leak', ['lt-location', ['Serra da Estrela', '40.32° N, 7.61° W']]], ['Sunset', 4, 'bg-g-sunset', 'film-burn', null]],
+    id: 'travel', name: 'Travel Montage', music: 'm-inspire', style: 'baseline',
+    desc: 'A coastal travel journal with four stops and quiet push transitions.',
+    cover: ['#f3efe6', 'pro-block', ['Portugal   /   01', 'The Atlantic coast', 'Lisbon to the Algarve']],
+    end: ['The road south', 'PORTUGAL   /   FIELD NOTES'],
+    scenes: [['City', 4, ['lt-baseline', ['Lisbon', '38.72° N   9.14° W']]], ['Cliffs', 4, ['lt-baseline', ['Sagres', '37.01° N   8.94° W']]], ['Coast', 4, ['lt-baseline', ['Lagos', '37.10° N   8.67° W']]], ['Sunset', 4]],
   },
   {
-    id: 'promo', name: 'Product Promo', aspect: '16:9', music: 'm-edm', preview: 'intro-corporate',
-    desc: 'Brand reveal, three feature callouts with a sale badge, and a contact card.',
-    intro: 'intro-corporate', outro: 'outro-contact',
-    scenes: [['Product hero shot', 5, 'bg-r-teal-glow', 'zoom-in', ['open-box', ['NEW', 'Meet the product']]], ['Feature 1', 4, 'bg-m-ocean-mesh', 'push-left', ['call-step', ['1', 'Lightning fast']]], ['Feature 2', 4, 'bg-m-berry-mesh', 'push-left', ['call-step', ['2', 'Built to last']]], ['Offer', 4, 'bg-sunburst', 'flash', ['call-sale', ['30%', 'OFF']]]],
+    id: 'promo', name: 'Product Promo', music: 'm-edm', style: 'briefing',
+    desc: 'A product launch with a split cover, two feature callouts and a store link.',
+    cover: ['#f5f6fa', 'pro-panel', ['Studio One', 'Wireless headphones', '01']],
+    end: ['Listen for yourself', 'STUDIO.EXAMPLE'],
+    scenes: [['Product hero shot', 5], ['Headband', 4, ['callout-briefing', ['Aluminum frame', '01   /   BUILD']]], ['Ear cup', 4, ['callout-briefing', ['Memory foam', '02   /   FIT']]], ['Offer', 4, ['lt-briefing', ['30% off', 'Through Sunday']]]],
   },
   {
-    id: 'tutorial', name: 'Tutorial / How-To', aspect: '16:9', music: 'm-piano', preview: 'intro-lesson',
-    desc: 'Lesson title, numbered steps with highlights, and a class-dismissed ending.',
-    intro: 'intro-lesson', outro: 'outro-chalk',
-    scenes: [['Step 1 screen recording', 8, 'bg-grid-paper', 'slide-in-left', ['call-step', ['1', 'Open the settings']]], ['Step 2 screen recording', 8, 'bg-grid-paper', 'slide-in-left', ['call-step', ['2', 'Choose your options']]], ['Step 3 screen recording', 8, 'bg-grid-paper', 'slide-in-left', ['call-step', ['3', 'Save and you are done']]]],
+    id: 'tutorial', name: 'Tutorial / How-To', music: 'm-piano', style: 'briefing',
+    desc: 'A lesson opener and three numbered instructions over screen recordings.',
+    cover: ['#0f1e36', 'pro-lesson', ['Lesson 01', 'Setting up your workspace', 'A three-step guide']],
+    end: ['Workspace saved', 'NEXT   /   KEYBOARD SHORTCUTS'],
+    scenes: ['Open settings','Choose a layout','Save your changes'].map((text,i) =>
+      ['Step ' + (i+1) + ' screen recording', 8, ['lt-briefing', [text, 'Step 0' + (i+1) + ' of 03']]]),
   },
   {
-    id: 'podcast', name: 'Podcast Clip', aspect: '1:1', music: 'm-chillwave', preview: 'intro-podcast',
-    desc: 'Square clip with an episode intro, speaker name and word-by-word captions.',
-    intro: 'intro-podcast', outro: 'outro-subscribe',
-    scenes: [['Speaker camera', 12, 'bg-r-studio-grey', 'dissolve', ['sub-karaoke', ['Every word lights up as it is spoken']]]],
+    id: 'podcast', name: 'Podcast Clip', aspect: '1:1', music: 'm-chillwave', style: 'baseline',
+    desc: 'A square audio edition with a waveform cover, guest ID and timed captions.',
+    cover: ['#231733', 'studio-wave', ['Off Record', 'EPISODE 24', 'With Nina Cole']],
+    end: ['Off Record', 'NEW EPISODES ON FRIDAYS'],
+    scenes: [['Guest introduction', 4, ['lt-baseline', ['Nina Cole', 'Sound designer']]], ['Speaker camera', 12, ['sub-karaoke', ['It started with a single sound.']]]],
   },
   {
-    id: 'reel', name: 'Vertical Clip', aspect: '9:16', music: 'm-funk', preview: 'intro-comic',
-    desc: 'Vertical, fast-paced: bold hook text, quick cuts and a follow prompt.',
-    intro: 'intro-comic', outro: 'outro-swipe',
-    scenes: [['Hook shot', 3, 'bg-g-cotton-candy', 'punch', ['sub-creator', ['WAIT FOR IT...']]], ['Clip 2', 3, 'bg-g-lavender', 'glitch', null], ['Clip 3', 3, 'bg-g-citrus', 'whip-vertical', ['sub-creator', ['NO WAY!']]], ['Payoff', 3, 'bg-g-lime-punch', 'zoom-out', null]],
+    id: 'reel', name: 'Vertical Clip', aspect: '9:16', music: 'm-funk', style: 'folio',
+    desc: 'A vertical process reel with a bold headline, split cuts and a follow prompt.',
+    cover: ['#21241f', 'open-folio', ['IN THE MAKING', 'STUDIO VISIT   /   03']],
+    end: ['FOLLOW ALONG', 'MORE STUDIO VISITS'],
+    scenes: [['Hook shot', 3, ['sub-folio', ['From sketch to print']]], ['Sketch', 3], ['Process', 3, ['sub-folio', ['One color at a time']]], ['Final print', 3]],
   },
   {
-    id: 'birthday', name: 'Birthday Celebration', aspect: '16:9', music: 'm-kids', preview: 'intro-party',
-    desc: 'Party intro with confetti, photo slideshow scenes and a thank-you outro.',
-    intro: 'intro-party', outro: 'outro-party',
-    scenes: [['Photo 1', 4, 'bg-dots', 'heart', ['fun-sticker-text', ['so cute!']]], ['Photo 2', 4, 'bg-hearts', 'circle-open', null], ['Photo 3', 4, 'bg-confetti-fall', 'star', ['basic-bounce', ['HAPPY BIRTHDAY!']]]],
+    id: 'birthday', name: 'Birthday Celebration', music: 'm-kids', style: 'postcard',
+    desc: 'An illustrated birthday invitation, three photo moments and a thank-you note.',
+    cover: ['#532539', 'studio-candles', ['Happy birthday, Mia', 'JULY 18   /   2026']],
+    end: ['Thank you', 'FOR CELEBRATING WITH US'],
+    scenes: [['Photo 1', 4, ['lt-postcard', ['The first year', '2016']]], ['Photo 2', 4], ['Photo 3', 4, ['open-postcard', ['Ten today!', 'JULY 18']]]],
   },
   {
-    id: 'gaming', name: 'Gaming Highlights', aspect: '16:9', music: 'm-dark', preview: 'intro-gaming',
-    desc: 'Level-up intro, glitchy cuts between plays, kill-cam captions and a GG outro.',
-    intro: 'intro-gaming', outro: 'outro-gg',
-    scenes: [['Play 1', 6, 'bg-tunnel', 'glitch', ['sub-creator', ['CLUTCH!']]], ['Play 2', 6, 'bg-hex-pulse', 'rgb-split', ['sub-creator', ['1 v 4']]], ['Play 3', 6, 'bg-code-rain', 'digital', ['fun-comic', ['BOOM!']]]],
+    id: 'gaming', name: 'Gaming Highlights', music: 'm-dark', style: 'folio',
+    desc: 'A match recap with a broadcast opener and three labeled plays.',
+    cover: ['#0e1116', 'pro-bands', ['MATCH POINT', 'Season 04   /   Finals'], ['#ffffff','#4937ce','#caff43','#0e1116','#ffffff']],
+    end: ['GOOD GAME', 'SEASON 04   /   FINALS'],
+    scenes: ['First round','One versus four','Match point'].map((text,i) =>
+      ['Play ' + (i+1), 6, ['lt-folio', [text, 'PLAY 0' + (i+1)]]]),
   },
   {
-    id: 'wedding', name: 'Wedding & Events', aspect: '16:9', music: 'm-piano', preview: 'intro-elegant',
-    desc: 'Elegant script titles, soft dissolves, a film look and a closing quote.',
-    intro: 'intro-elegant', outro: 'outro-quote',
-    scenes: [['Ceremony', 7, 'bg-bokeh', 'blur-dissolve', ['open-elegant', ['The Ceremony', 'JUNE 14 · 2026']]], ['First dance', 7, 'bg-r-warm-glow', 'blur-dissolve', null], ['Celebration', 7, 'bg-fireflies', 'dreamy', ['end-chapter', ['THE PARTY', 'Dancing all night']]]],
+    id: 'wedding', name: 'Wedding & Events', music: 'm-piano', style: 'meridian',
+    desc: 'A formal invitation with ceremony, dance and reception chapters.',
+    cover: ['#f8f2e8', 'open-meridian', ['June & Ellis', 'TUSCANY   /   JUNE 14, 2026'], ['#243b31','#81552d']],
+    end: ['June & Ellis', 'WITH LOVE AND GRATITUDE'],
+    scenes: [['Ceremony', 7, ['lt-meridian', ['The ceremony', 'SAN GIMIGNANO']]], ['First dance', 7], ['Celebration', 7, ['lt-meridian', ['The reception', 'AFTER SUNSET']]]],
   },
   {
-    id: 'family', name: 'Family Memories', aspect: '16:9', music: 'm-acoustic', preview: 'intro-welcome', introTexts: ['WELCOME TO THE', 'Johnson Family'],
-    desc: 'Warm and gentle: instant-photo frames, soft dissolves, name captions and a heartfelt ending.',
-    intro: 'intro-welcome', outro: 'outro-next-time',
-    scenes: [['Family photo or clip', 5, 'bg-r-warm-glow', 'blur-dissolve', ['el-frame-polaroid', { caption: 'the whole gang ♥' }]], ['Kids playing', 5, 'bg-g-peach', 'blur-dissolve', ['lt-glass', ['Mia & Leo', 'Summer at Grandma\u2019s']]], ['Holiday moment', 5, 'bg-bokeh', 'blur-dissolve', ['el-frame-polaroid', { caption: 'best day ever' }]], ['Together', 5, 'bg-fireflies', 'dreamy', ['end-see-you', ['Love you all', 'The Johnson Family']]]],
+    id: 'family', name: 'Family Memories', music: 'm-acoustic', style: 'postcard',
+    desc: 'A family album with handwritten notes, photo frames and a closing dedication.',
+    cover: ['#20493e', 'studio-album', ['Lake days', 'THE JOHNSONS', 'Summer 2026']],
+    end: ['Until next summer', 'THE JOHNSON FAMILY'],
+    scenes: [['Family photo or clip', 5, ['el-frame-polaroid', { caption: 'The whole family' }]], ['Kids playing', 5, ['lt-postcard', ['Mia & Leo', 'AT THE LAKE']]], ['Holiday moment', 5, ['el-frame-polaroid', { caption: 'July at the cabin' }]], ['Together', 5]],
   },
   {
-    id: 'travel-highlights', name: 'Travel Highlights', aspect: '16:9', music: 'm-epic', preview: 'intro-cinematic',
-    desc: 'Cinematic highlight reel: letterbox opener, fast whip cuts, map-pin titles and a coming-soon ending.',
-    intro: 'intro-cinematic', outro: 'outro-coming',
-    scenes: [['Arrival shot', 3, 'bg-mountains', 'whip-pan', ['cine-bars-title', ['ICELAND']]], ['Adventure clip', 3, 'bg-aurora', 'whip-pan', ['lt-location', ['Reykjavík', '64.14° N, 21.94° W']]], ['Drone shot', 3, 'bg-clouds', 'zoom-in', null], ['Night clip', 3, 'bg-stars', 'whip-pan', ['cine-date', ['MAR 02 2026', '11:48 PM']]], ['Final view', 4, 'bg-g-sunset', 'film-burn', ['open-split', ['WILD', 'NORTH']]]],
+    id: 'travel-highlights', name: 'Travel Highlights', music: 'm-epic', style: 'meridian',
+    desc: 'A short Iceland film with location titles and a closing film credit.',
+    cover: ['#10202a', 'studio-ridge', ['Northbound', 'ICELAND   /   64° N']],
+    end: ['Northbound', 'A FILM BY NOA LANE'],
+    scenes: [['Arrival shot', 3, ['lt-meridian', ['Reykjavík', '64.14° N   21.94° W']]], ['Adventure clip', 3], ['Drone shot', 3], ['Night clip', 3, ['lt-meridian', ['Vík', 'SOUTH COAST']]], ['Final view', 4]],
   },
   {
-    id: 'recap', name: 'Year in Review', aspect: '16:9', music: 'm-epic', preview: 'intro-year',
-    desc: 'Big-year opener, month-by-month chapter cards and a see-you-next-year ending.',
-    intro: 'intro-year', outro: 'outro-next-year',
-    scenes: [['January highlight', 4, 'bg-snowfall', 'cube-left', ['end-chapter', ['JANUARY', 'A fresh start']]], ['Spring highlight', 4, 'bg-g-mint', 'cube-left', ['end-chapter', ['SPRING', 'Something new']]], ['Summer highlight', 4, 'bg-beach', 'cube-left', ['end-chapter', ['SUMMER', 'The best days']]], ['Winter highlight', 4, 'bg-night-city', 'cube-left', ['end-chapter', ['WINTER', 'Home again']]]],
+    id: 'recap', name: 'Year in Review', music: 'm-epic', style: 'baseline',
+    desc: 'An annual retrospective with four seasonal chapter titles.',
+    cover: ['#18181b', 'pro-number', ['26', 'Year in Review', 'Four seasons of 2026']],
+    end: ['See you in 2027', 'YEAR IN REVIEW'],
+    scenes: ['Winter','Spring','Summer','Autumn'].map((text,i) =>
+      [text + ' highlight', 4, ['chapter-baseline', [text, '2026   /   0' + (i+1)]]]),
   },
 ];
+
+export const PROJECT_TEMPLATES = starters.map(({ cover, end, style, scenes, ...project }) => {
+  const intro = 'intro-starter-' + project.id;
+  return { aspect: '16:9', ...project, intro, preview: intro, outro: 'outro-starter-' + project.id,
+    scenes: scenes.map(([label, dur, overlay]) => [label, dur, 'bg-charcoal', 'tr-' + style, overlay || null]) };
+});
+
+export const STARTER_PACKS = starters.flatMap(({ id, name, cover, end, style }) => {
+  const [bg, title, texts, colors] = cover;
+  return [
+    ['Intros', 'intro-starter-' + id, name + ' Intro', 4, [
+      ['background', 'bg-white', { colors: [bg] }], ['title', title, { texts, colors }],
+    ]],
+    ['Outros', 'outro-starter-' + id, name + ' Outro', 4, [
+      ['background', 'bg-black'], ['title', 'outro-' + style, { texts: end }],
+    ]],
+  ];
+});

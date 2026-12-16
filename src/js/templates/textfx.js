@@ -1,5 +1,6 @@
 // Animated text and shape drawing used by title, element and background templates.
 // Everything draws on a full-frame 2D canvas. Sizes are given at 1080p and scaled by S.u.
+import { glyphMotion, sequenceText, textUnits } from './type-motion.js';
 import { clamp, ease, rgba, hash } from '../util.js';
 
 const FALLBACK = ', "Noto Sans", "Noto Color Emoji", sans-serif';
@@ -58,6 +59,7 @@ function animTextRaw(ctx, S, text, x, y, o = {}) {
   const lines = text.split('\n');
   const lh = size * (o.lineHeight || 1.18);
   const align = o.align || 'center';
+  const motion = S.params?.typeMotion;
   const anim = o.anim || 'fade';
   const inDur = o.inDur ?? 0.7, outDur = o.outDur ?? 0.5, delay = o.delay || 0;
   const stagger = o.stagger ?? (CHAR_ANIMS.has(anim) ? 0.035 : 0);
@@ -67,7 +69,7 @@ function animTextRaw(ctx, S, text, x, y, o = {}) {
   // measure
   let maxW = 0;
   const layout = lines.map((ln) => {
-    const chars = [...ln];
+    const chars = motion ? textUnits(ln) : [...ln];
     let cx = 0;
     const pos = chars.map((ch) => { const w = ctx.measureText(ch).width; const p = { ch, x: cx, w }; cx += w + spacing; return p; });
     const w = Math.max(0, cx - spacing);
@@ -86,10 +88,29 @@ function animTextRaw(ctx, S, text, x, y, o = {}) {
   ctx.lineJoin = 'round';
 
   const nChars = layout.reduce((n, l) => n + l.chars.length, 0);
+  const visibility = motion && sequenceText(layout,motion,S,o);
   let idx = 0;
   layout.forEach((L, li) => {
     const lx = align === 'center' ? x - L.w / 2 : align === 'right' ? x - L.w : x;
     const ly = top + li * lh;
+    if (visibility) {
+      const style = motion.style;
+      ctx.save();
+      if (style === 'reveal' && L.chars.some(ch => visibility(ch)<1)) {
+        ctx.beginPath();
+        ctx.rect(lx-size,ly-lh/2,L.w+size*2,lh);
+        ctx.clip();
+      }
+      for (const ch of L.chars) {
+        const k = visibility(ch);
+        if (!k) continue;
+        const cx = lx+ch.x+ch.w/2;
+        const { dx, dy, scale, alpha } = glyphMotion(motion, k, cx-lx-L.w/2, size, lh);
+        drawGlyph(ctx,S,o,ch.ch,cx+dx,ly+dy,size,scale,scale,0,(o.alpha ?? 1)*alpha);
+      }
+      ctx.restore();
+      return;
+    }
     if (anim === 'mask' || anim === 'maskDown') {
       // whole line rises out of a clipping box
       const k = easeIn(clamp((S.t - delay - li * 0.12) / inDur));
@@ -156,7 +177,7 @@ function animTextRaw(ctx, S, text, x, y, o = {}) {
     });
   });
   // typewriter cursor
-  if (anim === 'type' && o.cursor !== false) {
+  if (!visibility && anim === 'type' && o.cursor !== false) {
     const typed = Math.floor(clamp((S.t - delay) / stagger, 0, nChars));
     if (typed < nChars || Math.floor(S.t * 2) % 2 === 0) {
       let k = typed, li = 0;
