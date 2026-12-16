@@ -1,3 +1,5 @@
+import { editorReady } from '../src/js/app.js';
+await editorReady;
 // Finding features: the Clip and Tools menus, the toolbar and its hover tips, the right-click menu, the clip
 // panel jumping to a section, What's new and the grouped shortcuts. Needs tests/media/test1.mp4.
 const base = new URL('../src/js/', import.meta.url).href;

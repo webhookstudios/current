@@ -1,3 +1,4 @@
+import { editorReady } from '../src/js/app.js';
 import { DEMOS, buildDemo } from '../src/js/templates/demos.js';
 import { store } from '../src/js/state.js';
 import { run } from '../src/js/ui/export.js';
@@ -6,6 +7,7 @@ import { projectDocument, resolvePackMedia } from '../src/js/engine/pack-paths.j
 const output=file=>decodeURIComponent(new URL('./out/'+file,import.meta.url).pathname);
 const check=(ok,label)=>{if(!ok) throw Error(label);};
 try {
+  await editorReady;
   const cards=[...document.querySelectorAll('.demo-card')];
   check(cards.length===5,'gallery');
   const sheet=Object.assign(document.createElement('canvas'),{width:960,height:810});

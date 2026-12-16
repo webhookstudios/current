@@ -80,7 +80,7 @@ async function boot() {
   window.addEventListener('drop', (e) => e.preventDefault());
   player.seek(0);
   if (!(await window.native.gstCheck())) toast(/Mac/.test(navigator.platform) ? 'The video encoder that comes with Current was not found, so export will not work. Reinstall Current from its .dmg.' : 'GStreamer encoders were not found, so export will not work. Install gstreamer1.0-plugins-ugly and gstreamer1.0-libav.', 'err', 12000);
-  showStart();
+  await showStart();
 }
 
 // The logo in the top bar, start screen and About box: the Mac version matches the Mac app icon.
@@ -496,4 +496,4 @@ function initShortcuts() {
   });
 }
 
-boot().catch((e) => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;bottom:0;left:0;color:#f88;background:#000;padding:10px;z-index:9999">${e.stack}</pre>`); });
+export const editorReady = boot().catch((e) => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;bottom:0;left:0;color:#f88;background:#000;padding:10px;z-index:9999">${e.stack}</pre>`); });

@@ -131,7 +131,7 @@ export function chapterCard(ctx,S) {
     c.fillStyle=colors[2]; c.globalAlpha=k;
     c.beginPath();c.moveTo(w*.18,h*.86);c.lineTo(w*.82,h*.86);c.lineTo(w*.82,h*.96);c.lineTo(cx,h*.86);c.lineTo(w*.18,h*.96);c.fill();
   });
-  type(ctx,S,tx(S,0),cx,h*.46,Math.min(358,h/u*.58),colors[1],{font:'Anton',weight:400,maxWidth:w*.53/W,delay:.44});
+  type(ctx,S,tx(S,0),cx,h*.46,Math.min(358,h/u*.58),colors[1],{font:'Anton',weight:400,maxWidth:w*.46/W,delay:.44});
   const x=tall?W*.09:w+W*.07,y=tall?H*.66:H*.47,maxWidth=(W-x-W*.07)/W;
   type(ctx,S,tx(S,1),x,y,120,colors[0],{align:'left',maxWidth,delay:.53});
   growRect(ctx,x,y+95*u,Math.min(330*u,W*.26),8*u,kin(S,.68,.51)*fo(S),'l',colors[2]);

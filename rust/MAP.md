@@ -8,7 +8,9 @@ projects and settings, proven identical on recorded cases. Decisions: [DECISIONS
 The original source (Electron) stays in the repository root as the reference until the cutover
 (ADR-006).
 
-## Verification status (2026-12-15)
+## Verification status (2026-12-16)
+
+See [Stage 8F](../docs/stage-8f.md) for the combined local checks.
 
 The last [three-platform packaging run](https://github.com/webhookstudios/current-rust/actions/runs/49655644518)
 built the Linux deb, Windows NSIS installer and macOS universal dmg. It predates the
@@ -17,7 +19,7 @@ blocked by GitHub account billing before compilation. Branch builds verify packa
 on the runner. Tagged and manual builds attach files directly to a draft release.
 
 - Live preview and exact frame requests use FFmpeg in `app/src/decoder.rs`. The
-  timeline still uses the JavaScript compositor. Linux at normal speed uses a decoded
+  timeline uses WebGL by default with an opt-in native GPU preview. Linux at normal speed uses a decoded
   audio buffer when available. Speed changes continue through the media element
   for pitch correction.
 - For the encoded regression, generate the fixtures with `tests/make-media.sh`,
@@ -44,7 +46,7 @@ on the runner. Tagged and manual builds attach files directly to a draft release
 | 5 | assistant.js → Rust: Claude API over HTTPS, keychain | 009 | done 2026-12-13 (`rust/app/src/assistant.rs`: keychain key, streaming Messages API with tools, Stop, plain-word errors, the page bridge `ask_page` that stage 6 reuses); panel suite ALL OK with the scripted Claude; SSE parser tested against a local server; not tried against the real API yet (needs the owner's key pasted once) |
 | 6 | mcp/bridge.js and the connector socket → Rust; named pipe on Windows | 010, 015 | done for macOS and Linux 2026-12-14 (`rust/app/src/connector.rs`: socket server, `current --mcp-bridge`, settings, .mcpb bundle); connector suite ALL OK; hand-written instead of rmcp (ADR-015); Windows named pipe implemented, native verification pending |
 | 7 | Packaging: .dmg, .exe, .deb | 012, 016 | .deb done 2026-12-14 (`rust/scripts/build-deb.sh`, about 6 MB, runs from its installed layout; ffmpeg and whisper.cpp from Ubuntu); `bundle.resources` set for the Mac and Windows bundles; .dmg and .exe built on GitHub, native installation checks and signing pending |
-| 8+ | Editor pieces into Rust | 001, 011 | FFmpeg frame decoding implemented. Music synthesis and compositing remain in the editor page. |
+| 8+ | Editor pieces into Rust | 001, 011 | FFmpeg decoding and native GPU composition for supported export layers. WebGL handles fallback frames. Music synthesis remains in the editor page. |
 
 ## Original planning snapshot (from `rust-anything analyze --whole-app`)
 

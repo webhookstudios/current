@@ -1,3 +1,5 @@
+import { editorReady } from '../src/js/app.js';
+await editorReady;
 // The connector for Claude's apps: mcp/bridge.js is started the way Claude's apps start it (a child
 // process speaking MCP on stdin/stdout) and talks to this window over the local socket.
 // Checks the handshake, tools, prompts, edits as one undo step, pictures, refusals, Current switched off,

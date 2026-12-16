@@ -1,3 +1,5 @@
+import { editorReady } from '../src/js/app.js';
+await editorReady;
 // Plays for 2 s and checks the clock, element sync, and a save/load round trip.
 const base = new URL('../src/js/', import.meta.url).href;
 const OUT = decodeURIComponent(new URL('./out/', import.meta.url).pathname);

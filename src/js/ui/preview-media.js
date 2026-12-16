@@ -133,7 +133,9 @@ function sample(id, time) {
   else shot = { sheet: image(id + '-motion'), frame: frameCanvas(), last: -1 };
   sheets.set(id, shot);
   if (sheets.size > 2) sheets.delete(sheets.keys().next().value);
-  if (!shot.sheet.naturalWidth) return fallback;
+  // WebKit can expose dimensions while the JPEG is still loading. Do not
+  // cache an empty canvas for that frame.
+  if (!shot.sheet.complete || !shot.sheet.naturalWidth) return fallback;
   const n = Math.floor(time * 20) % 100;
   if (n !== shot.last) {
     shot.frame.getContext('2d').drawImage(shot.sheet, n%10*320, Math.floor(n/10)*180, 320,180,0,0,320,180);

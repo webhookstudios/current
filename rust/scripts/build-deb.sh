@@ -50,6 +50,11 @@ Copyright: 2023 The Young Serif Project Authors; 2015 The Public Sans Project Au
 License: OFL-1.1
  The full license texts are in the same folder.
 
+Files: usr/lib/current/resources/src/img/scenes/*.jpg usr/lib/current/resources/src/img/previews/*.jpg
+License: CC0-1.0
+ The source pages are listed in SOURCES.md in each folder.
+ https://creativecommons.org/publicdomain/zero/1.0/
+
 Files: usr/lib/current/current
 License: MIT and Apache-2.0 and others
  The program is built from Rust crates (Tauri, ureq, serde, keyring and their dependencies), each

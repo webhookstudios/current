@@ -1,3 +1,5 @@
+import { editorReady } from '../src/js/app.js';
+await editorReady;
 // Voiceover recording and the Effects list. Run with a simulated microphone:
 //   CURRENT_VOICEOVER_DIR=tests/out/voiceovers npx electron . --selftest=tests/voiceover.js --use-fake-device-for-media-stream
 const base = new URL('../src/js/', import.meta.url).href;

@@ -1,3 +1,5 @@
+import { editorReady } from '../src/js/app.js';
+await editorReady;
 // Smoke test: compiles every shader, draws every template, builds a timeline and exports it.
 const base = new URL('../src/js/', import.meta.url).href;
 const log = (...a) => console.log('[test]', ...a);
@@ -28,11 +30,11 @@ try {
   // library sizes the app promises
   const { PACKS } = await import(base + 'templates/packs.js');
   const { AUDIO_LIBRARY } = await import(base + 'templates/audiolib.js');
-  const want = { titles: [TITLES.filter((t) => !t.seq).length, 105], transitions: [TRANSITIONS.length, 85], effects: [EFFECTS.length, 55], filters: [FILTERS.length, 50], stickers: [ELEMENTS.length, 100],
+  const want = { titles: [TITLES.filter((t) => !t.seq).length, 177], transitions: [TRANSITIONS.length, 91], effects: [EFFECTS.length, 65], filters: [FILTERS.length, 50], stickers: [ELEMENTS.length, 108],
     music: [AUDIO_LIBRARY.filter((a) => a.cat === 'Music').length, 50], sfx: [AUDIO_LIBRARY.filter((a) => a.cat === 'Sound Effects').length, 30],
-    intros: [PACKS.filter((p) => p.cat === 'Intros').length, 40], outros: [PACKS.filter((p) => p.cat === 'Outros').length, 40], education: [PACKS.filter((p) => p.cat === 'Education').length, 40], professional: [PACKS.filter((p) => p.cat === 'Professional').length, 40],
-    ...Object.fromEntries(['News', 'Gaming', 'Travel'].map((c) => [c.toLowerCase(), [PACKS.filter((p) => p.cat === c).length, 40]])),
-    sections: [['News', 'Gaming', 'Travel'].every((c) => ['intro', 'mid', 'outro'].every((r) => PACKS.some((p) => p.cat === c && p.role === r))) ? 1 : 0, 1], backgrounds: [BACKGROUNDS.length, 66] };
+    intros: [PACKS.filter((p) => p.cat === 'Intros').length, 58], outros: [PACKS.filter((p) => p.cat === 'Outros').length, 63], education: [PACKS.filter((p) => p.cat === 'Education').length, 43], professional: [PACKS.filter((p) => p.cat === 'Professional').length, 40],
+    ...Object.fromEntries(['News', 'Gaming', 'Travel'].map((c) => [c.toLowerCase(), [PACKS.filter((p) => p.cat === c).length, c === 'Gaming' ? 46 : 40]])),
+    sections: [['News', 'Gaming', 'Travel'].every((c) => ['intro', 'mid', 'outro'].every((r) => PACKS.some((p) => p.cat === c && p.role === r))) ? 1 : 0, 1], backgrounds: [BACKGROUNDS.length, 92] };
   for (const [k, [have, need]] of Object.entries(want)) if (k === 'backgrounds' ? have < need : have !== need) { fails++; log('COUNT FAIL', k, have, 'expected', need); }
   log('counts', JSON.stringify(Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v[0]]))));
   // every pack layer must point at a real template or sound

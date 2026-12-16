@@ -1,3 +1,5 @@
+import { editorReady } from '../src/js/app.js';
+await editorReady;
 // Screen recording with a webcam bubble. An animated canvas stands in for the desktop's share
 // dialog; run with simulated camera and microphone:
 //   CURRENT_RECORDING_DIR=tests/out/recordings npx electron . --selftest=tests/screenrec.js --use-fake-device-for-media-stream

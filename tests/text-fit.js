@@ -83,7 +83,15 @@ function overflows(R, W, H, u) {
     const cy = T.y + T.h / 2;
     const ov = (S) => Math.min(S.x + S.w, T.x + T.w) - Math.max(S.x, T.x);
     const under = R.shapes.slice(0, T.i).filter((S) => S.w * S.h < frame * 0.5 && S.h >= T.h * 0.95 && S.w >= T.h && cy > S.y && cy < S.y + S.h && ov(S) >= Math.min(T.w, S.w) * 0.5);
-    const S = under[under.length - 1];
+    let S = under[under.length - 1];
+    // A two-tone panel can be made of separate, editable halves. If the
+    // text straddles their common edge, measure against the full panel.
+    const left = under[under.length - 2];
+    if (left && !left.line && !S.line && left.n === S.n &&
+        Math.abs(left.y - S.y) < 0.5 && Math.abs(left.h - S.h) < 0.5 &&
+        Math.abs(left.x + left.w - S.x) < 0.5 && T.x < S.x && T.x + T.w > S.x) {
+      S = { ...S, x: left.x, w: S.x + S.w - left.x };
+    }
     if (!S) continue;
     const pad = PAD * T.h; // room wanted between the text and the shape's sides
     const over = Math.max(S.x - T.x + pad, T.x + T.w - (S.x + S.w) + pad, S.y - T.y, T.y + T.h - (S.y + S.h));
