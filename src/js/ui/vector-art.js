@@ -33,7 +33,7 @@ export function artControls(tpl,p,live,duration) {
   const controls=[
     select({label:'Reveal',options:[['none','None'],['cascade','By layer'],['wipe','Wipe']],value:reveal,onChange:v=>edit(()=>p.reveal=v)}),
     toggle({label:'Reverse',value:p.reverse,onChange:v=>edit(()=>p.reverse=v)}),
-    toggle({label:'One colour',value:p.tint,onChange:v=>edit(()=>p.tint=v)}),
+    toggle({label:'One color',value:p.tint,onChange:v=>edit(()=>p.tint=v)}),
   ];
   if(reveal!=='none') controls.push(slider({label:'Reveal time',min:.05,max:Math.max(.05,duration*.8),step:.05,
     value:p.drawTime??1,unit:'s',...live(v=>p.drawTime=v)}));

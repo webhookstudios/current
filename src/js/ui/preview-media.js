@@ -10,6 +10,7 @@ const subjects = {
   Education: ['lecture', 'classroom', 'typing', 'workshop'],
   News: ['mic', 'studio', 'skyline', 'downtown', 'interview'],
   Interview: ['interview', 'studio', 'mic'],
+  Social: ['studio', 'mic', 'typing', 'interview'],
   Gaming: ['keys', 'keyboard', 'typing'],
   Travel: ['canal', 'lake', 'coast', 'flight', 'waves'],
   Nature: ['cascade', 'falls', 'lake', 'flowers'],
@@ -77,6 +78,7 @@ const styles = {
   Glitch: 'Gaming', 'Weather & Light': 'Nature', 'Food & Travel': 'Travel',
 };
 const rules = [
+  [/social|subscribe|comment|notification|like[ &-]+share|swipe[ -]up|watch[ -]next|end[ -]?screen|follow[ -](?:me|for)/, 'Social'],
   [/interview|documentary/, 'Interview'],
   [/sport|marathon|athlet|basketball|stadium|scoreboard|soccer/, 'Sports'],
   [/birthday|party|confetti|balloon|celebrat/, 'Celebration'],

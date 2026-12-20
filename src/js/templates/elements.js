@@ -171,7 +171,9 @@ def('Frames', 'el-frame-film', 'Film Strip', { colors: ['#111111', '#ffffff'] },
 def('Frames', 'el-frame-polaroid', 'Instant Photo', { colors: ['#fbfbf8', '#333333'] }, (ctx, S) => {
   const m = Math.min(S.W, S.H) * 0.06;
   ctx.fillStyle = col(S, 0); ctx.beginPath(); ctx.rect(0, 0, S.W, S.H);
-  ctx.rect(m + S.W * 0.12, m, S.W - 2 * m - S.W * 0.24, S.H - m * 4); ctx.fill('evenodd');
+  const x = m + S.W * .12, w = S.W - 2*x, h = S.H - m*4;
+  ctx.rect(x,m,w,h); ctx.fill('evenodd');
+  drawScenePhoto(ctx,null,x,m,w,h,1,S.photos?.[0], S.params?.photoCrops?.[0]);
   ctx.fillStyle = col(S, 1); ctx.font = fontStr('Caveat', 700, 60 * S.u); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(S.params?.caption || 'good times ♥', S.W / 2, S.H - m * 1.5);
 });
@@ -496,10 +498,10 @@ export const ELEMENT_CATS = [...new Set(EL.map((e) => e.cat))];
 export const elementById = (id) => id===fileArt.id ? fileArt : EL.find((e) => e.id === id);
 
 // =================== Backgrounds ===================
-import { photoBackground, scenePhotos } from './photo-scenes.js';
+import { drawScenePhoto, photoBackground, scenePhotos } from './photo-scenes.js';
 
 const BG = [];
-const bg = (cat, id, name, colors, draw) => BG.push({ id, name, cat, colors, dur: 5, draw });
+const bg = (cat, id, name, colors, draw) => BG.push({ id, name, cat, colors, dur: 5, still: cat === 'Solid Colors', draw });
 for (const [id, name] of Object.entries(scenePhotos)) {
   bg('Photography', 'bg-photo-' + id, name, [], photoBackground(id));
 }
@@ -595,7 +597,7 @@ bg('Patterns', 'bg-grid-paper', 'Grid Paper', ['#fdfcf7', '#a9c6e8'], (ctx, S) =
     const g = ctx.createLinearGradient(0, S.H, S.W, 0); g.addColorStop(0, col(S, 0)); g.addColorStop(1, col(S, 1)); ctx.fillStyle = g; ctx.fillRect(0, 0, S.W, S.H);
   }));
 [['Teal Glow', '#1fd1b9', '#04201c'], ['Purple Glow', '#9d4edd', '#10002b'], ['Warm Glow', '#ffb36b', '#2b1205'], ['Studio Grey', '#8a8f99', '#15171b'], ['Red Glow', '#ff4d6d', '#21040a'], ['Blue Glow', '#4cc9f0', '#03122b']]
-  .forEach(([n, a, b]) => bg('Radial Glows', `bg-r-${n.toLowerCase().replace(/\W+/g, '-')}`, n, [a, b], (ctx, S) => {
+  .forEach(([n, a, b]) => bg('Radial Glows', `bg-r-${n.toLowerCase().replace(/\W+/g, '-')}`, n.replace('Grey', 'Gray'), [a, b], (ctx, S) => {
     const g = ctx.createRadialGradient(S.W / 2, S.H / 2, 0, S.W / 2, S.H / 2, Math.hypot(S.W, S.H) * 0.6); g.addColorStop(0, col(S, 0)); g.addColorStop(1, col(S, 1)); ctx.fillStyle = g; ctx.fillRect(0, 0, S.W, S.H);
   }));
 [['Sunrise Mesh', ['#ff7e5f', '#feb47b', '#6a3093', '#ffd56b']], ['Ocean Mesh', ['#00c6ff', '#0072ff', '#00f5d4', '#14213d']], ['Berry Mesh', ['#f107a3', '#7b2ff7', '#ff4d6d', '#2b0a3d']], ['Forest Mesh', ['#2dc653', '#0b3d20', '#a7c957', '#1b4332']]]
@@ -795,6 +797,11 @@ bg('Scenes & Textures', 'bg-journal', 'Journal Margin', ['#203e39','#94b9a4'], (
   }
 });
 
-export const BACKGROUNDS = BG;
-export const BACKGROUND_CATS = [...new Set(BG.map((b) => b.cat))];
+// Preserve the renderers for clips already saved with these backgrounds.
+const retiredBackgrounds = new Set([
+  'bg-chalkboard', 'bg-night-city', 'bg-mountains', 'bg-beach',
+  'bg-clouds', 'bg-leader', 'bg-concrete', 'bg-lava', 'bg-liquid',
+]);
+export const BACKGROUNDS = BG.filter(bg => !retiredBackgrounds.has(bg.id));
+export const BACKGROUND_CATS = [...new Set(BACKGROUNDS.map(bg => bg.cat))];
 export const backgroundById = (id) => BG.find((b) => b.id === id);

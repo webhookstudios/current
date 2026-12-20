@@ -1,0 +1,68 @@
+name: Release smoke tests
+
+on:
+  push:
+    branches: ["release-smoke/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: ${{ matrix.platform }} editing and export
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux
+            runner: ubuntu-22.04
+            binary: rust/app/target/release/current
+          - platform: Windows
+            runner: windows-latest
+            binary: rust/app/target/release/current.exe
+          - platform: macOS
+            runner: macos-26-intel
+            binary: rust/app/target/release/current
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libdbus-1-dev libssl-dev pkg-config ffmpeg xvfb xauth gstreamer1.0-libav gstreamer1.0-plugins-good
+      - name: Windows FFmpeg
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: macOS FFmpeg
+        if: runner.os == 'macOS'
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            brew install ffmpeg
+          fi
+      - name: Build the native editor
+        run: cargo build --locked --release
+        working-directory: rust/app
+      - name: Exercise the editor and inspect both exports
+        run: python rust/scripts/release-smoke.py "${{ matrix.binary }}"
+      - name: Keep smoke-test logs and exports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: current-smoke-${{ matrix.platform }}
+          path: tests/out/release-smoke/
+          if-no-files-found: ignore

@@ -98,7 +98,7 @@ fn main() {
         .manage(AllowClose(AtomicBool::new(false)))
         .manage(menus::Popup::default())
         .register_asynchronous_uri_scheme_protocol("current", |_ctx, req, responder| {
-            if matches!(req.uri().path(), "/__native/decode-frame" | "/__native/export-gpu-frame" | "/__native/preview-gpu-frame" | "/__native/export-gpu-ready" | "/__native/gpu-grade") {
+            if matches!(req.uri().path(), "/__native/decode-frame" | "/__native/decode-timed-audio" | "/__native/export-gpu-frame" | "/__native/preview-gpu-frame" | "/__native/export-gpu-ready" | "/__native/gpu-grade") {
                 tauri::async_runtime::spawn_blocking(move || responder.respond(scheme::handle(&req)));
             } else {
                 responder.respond(scheme::handle(&req));
@@ -110,6 +110,7 @@ fn main() {
             media_access::media_access,
             media_access::open_privacy,
             commands::dialog_open_project,
+            commands::dialog_relink_media,
             commands::dialog_save_project,
             commands::dialog_export_path,
             commands::dialog_choose_image,
@@ -152,12 +153,18 @@ fn main() {
             encoder::export_finish,
             encoder::export_cancel,
             encoder::media_proxy,
+            encoder::media_waveform,
             commands::shell_show_item,
+            commands::shell_open_export,
             commands::shell_open_external,
             commands::app_info,
             commands::win_set_title,
             commands::win_minimize,
             commands::win_restore,
+            commands::recovery_write,
+            commands::recovery_read,
+            commands::recovery_remove,
+            commands::recovery_list,
             commands::recent_list,
             commands::recent_add,
             commands::recent_remove,

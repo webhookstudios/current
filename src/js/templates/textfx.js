@@ -23,8 +23,8 @@ const CHAR_ANIMS = new Set(['letters', 'pop', 'drop', 'up', 'down', 'type', 'wav
  */
 // ---------- movable pieces ----------
 // While a clip's template draws, every animText / growRect / line call is one "piece" with a key
-// (p0, p1, ...). A piece's saved offset (params.offsets[key], as fractions of the frame) shifts it,
-// and its box is recorded so the preview can offer a handle for each piece.
+// (p0, p1, ...). Offset, scale and rotation are saved separately for each piece.
+// Record the resulting box for the preview handles.
 let CUR = null;
 export function beginParts(S) { CUR = S; S._pn = 0; }
 export function endParts() { CUR = null; }
@@ -34,21 +34,45 @@ function partBegin() {
   const o = CUR.params?.offsets?.[key];
   return { key, ox: (o?.x || 0) * CUR.W, oy: (o?.y || 0) * CUR.H };
 }
+function hiddenPiece(key) { return !!CUR?.params?.hiddenPieces?.[key]; }
+
+function pieceScale(key) {
+  const scale = CUR?.params?.pieceScales?.[key];
+  return Number.isFinite(scale) ? clamp(scale,.1,8) : 1;
+}
+
+function pieceAngle(key) {
+  const angle = CUR?.params?.pieceRotations?.[key];
+  return Number.isFinite(angle) ? angle : 0;
+}
+
+function transformPiece(ctx, x, y, scale, angle) {
+  if (scale === 1 && !angle) return;
+  ctx.translate(x,y);
+  if (angle) ctx.rotate(angle*Math.PI/180);
+  if (scale !== 1) ctx.scale(scale,scale);
+  ctx.translate(-x,-y);
+}
+
 function partRecord(P, box, type) {
-  if (CUR?.rec && P.key && box && box.w > 0 && box.h > 0) CUR.rec.push({ key: P.key, type, x: box.x, y: box.y, w: box.w, h: box.h });
+  if (!CUR?.rec || !P.key || hiddenPiece(P.key) || !box || box.w <= 0 || box.h <= 0) return;
+  const scale = pieceScale(P.key);
+  CUR.rec.push({
+    key: P.key, type, angle: pieceAngle(P.key),
+    x: box.x+box.w*(1-scale)/2, y: box.y+box.h*(1-scale)/2,
+    w: box.w*scale, h: box.h*scale,
+  });
 }
 
 export function animText(ctx, S, text, x, y, o = {}) {
   const P = partBegin();
-  const box = animTextRaw(ctx, S, text, x + P.ox, y + P.oy, o);
-  partRecord(P, box, 'text');
-  return box;
+  return animTextRaw(ctx, S, text, x + P.ox, y + P.oy, o, P.key);
 }
 
 // The same drawing without making it a piece of its own, for text that belongs to a larger piece.
 export const drawText = (ctx, S, text, x, y, o) => animTextRaw(ctx, S, text, x, y, o);
 
-function animTextRaw(ctx, S, text, x, y, o = {}) {
+function animTextRaw(ctx, S, text, x, y, o = {}, key = null) {
   if (text == null) return { x, y, w: 0, h: 0 };
   text = String(text);
   if (o.upper) text = text.toUpperCase();
@@ -81,6 +105,25 @@ function animTextRaw(ctx, S, text, x, y, o = {}) {
   let fitScale = 1;
   if (o.maxWidth && maxW > o.maxWidth * S.W) fitScale = (o.maxWidth * S.W) / maxW;
 
+  const bw = maxW * fitScale;
+  const bx = align === 'center' ? x - bw / 2 : align === 'right' ? x - bw : x;
+  const box = { x: bx, y: y - totalH*fitScale/2, w: bw, h: totalH*fitScale, size: size*fitScale };
+  // Preserve the measured layout for decorations even when its text is removed.
+  if (key && hiddenPiece(key)) return box;
+  if (lines.length === 1) partRecord({key}, box, 'text');
+  const rows = layout.map((L, li) => {
+    const lineKey = key && lines.length > 1 ? key + ':' + li : key;
+    const offset = lineKey !== key ? S.params?.offsets?.[lineKey] : null;
+    const lx = align === 'center' ? x-L.w/2 : align === 'right' ? x-L.w : x;
+    const ly = top + li*lh;
+    const dx = (offset?.x || 0)*S.W, dy = (offset?.y || 0)*S.H;
+    if (lineKey !== key) partRecord({key: lineKey}, {
+      x: x + (lx-x)*fitScale + dx, y: y + (ly-y-lh/2)*fitScale + dy,
+      w: L.w*fitScale, h: lh*fitScale,
+    }, 'text');
+    return { lx: lx + dx/fitScale, ly: ly + dy/fitScale, hidden: hiddenPiece(lineKey), scale: pieceScale(lineKey), angle: pieceAngle(lineKey) };
+  });
+
   ctx.save();
   if (fitScale !== 1) { ctx.translate(x, y); ctx.scale(fitScale, fitScale); ctx.translate(-x, -y); }
   ctx.textBaseline = 'middle';
@@ -90,9 +133,7 @@ function animTextRaw(ctx, S, text, x, y, o = {}) {
   const nChars = layout.reduce((n, l) => n + l.chars.length, 0);
   const visibility = motion && sequenceText(layout,motion,S,o);
   let idx = 0;
-  layout.forEach((L, li) => {
-    const lx = align === 'center' ? x - L.w / 2 : align === 'right' ? x - L.w : x;
-    const ly = top + li * lh;
+  const drawRow = (L, li, lx, ly) => {
     if (visibility) {
       const style = motion.style;
       ctx.save();
@@ -175,6 +216,14 @@ function animTextRaw(ctx, S, text, x, y, o = {}) {
       drawGlyph(ctx, S, o, c.ch, cx + dx, ly + dy, size, sx, sy, rot, alpha);
       ctx.filter = 'none';
     });
+  };
+  layout.forEach((L, li) => {
+    const {lx, ly, hidden, scale, angle} = rows[li];
+    if (hidden) { idx += L.chars.length; return; }
+    if (scale !== 1 || angle) ctx.save();
+    transformPiece(ctx,lx+L.w/2,ly,scale,angle);
+    drawRow(L,li,lx,ly);
+    if (scale !== 1 || angle) ctx.restore();
   });
   // typewriter cursor
   if (!visibility && anim === 'type' && o.cursor !== false) {
@@ -183,19 +232,21 @@ function animTextRaw(ctx, S, text, x, y, o = {}) {
       let k = typed, li = 0;
       while (li < layout.length - 1 && k > layout[li].chars.length) { k -= layout[li].chars.length; li++; }
       const L = layout[li];
-      const lx = align === 'center' ? x - L.w / 2 : align === 'right' ? x - L.w : x;
+      const {lx, ly, hidden, scale, angle} = rows[li];
       const cxp = k >= L.chars.length ? L.w : L.chars[k]?.x ?? 0;
       const q = clamp((S.t - outStart) / outDur);
-      ctx.globalAlpha = 1 - q;
-      ctx.fillStyle = o.cursorColor || o.color || '#fff';
-      ctx.fillRect(lx + cxp + size * 0.05, top + li * lh - size * 0.45, Math.max(2, size * 0.07), size * 0.9);
-      ctx.globalAlpha = 1;
+      if (!hidden) {
+        ctx.save();
+        transformPiece(ctx,lx+L.w/2,ly,scale,angle);
+        ctx.globalAlpha = 1-q;
+        ctx.fillStyle = o.cursorColor || o.color || '#fff';
+        ctx.fillRect(lx+cxp+size*.05,ly-size*.45,Math.max(2,size*.07),size*.9);
+        ctx.restore();
+      }
     }
   }
   ctx.restore();
-  const bw = maxW * fitScale;
-  const bx = align === 'center' ? x - bw / 2 : align === 'right' ? x - bw : x;
-  return { x: bx, y: y - (totalH * fitScale) / 2, w: bw, h: totalH * fitScale, size: size * fitScale };
+  return box;
 }
 
 function drawGlyph(ctx, S, o, ch, cx, cy, size, sx, sy, rot, alpha) {
@@ -268,7 +319,7 @@ export function growRect(ctx, x, y, w, h, k, dir = 'l', color = '#fff', r = 0, a
   const P = partBegin();
   x += P.ox; y += P.oy;
   partRecord(P, { x: Math.min(x, x + w), y: Math.min(y, y + h), w: Math.max(Math.abs(w), 6), h: Math.max(Math.abs(h), 6) }, 'rect');
-  if (k <= 0) return;
+  if (k <= 0 || hiddenPiece(P.key)) return;
   let rx = x, ry = y, rw = w, rh = h;
   if (dir === 'l') rw = w * k;
   else if (dir === 'r') { rw = w * k; rx = x + w - rw; }
@@ -278,6 +329,7 @@ export function growRect(ctx, x, y, w, h, k, dir = 'l', color = '#fff', r = 0, a
   else if (dir === 'cv') { rh = h * k; ry = y + (h - rh) / 2; }
   if (alpha <= 0) return;
   ctx.save();
+  transformPiece(ctx,x+w/2,y+h/2,pieceScale(P.key),pieceAngle(P.key));
   ctx.globalAlpha *= Math.min(1, alpha);
   ctx.fillStyle = color;
   roundRect(ctx, rx, ry, rw, rh, r);
@@ -290,24 +342,29 @@ export function line(ctx, x1, y1, x2, y2, k, color, width) {
   x1 += P.ox; x2 += P.ox; y1 += P.oy; y2 += P.oy;
   const pad = Math.max(6, width);
   partRecord(P, { x: Math.min(x1, x2) - pad, y: Math.min(y1, y2) - pad, w: Math.abs(x2 - x1) + pad * 2, h: Math.abs(y2 - y1) + pad * 2 }, 'line');
-  if (k <= 0) return;
+  if (k <= 0 || hiddenPiece(P.key)) return;
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.lineCap = 'round';
+  const scale = pieceScale(P.key), angle = pieceAngle(P.key);
+  if (scale !== 1 || angle) ctx.save();
+  transformPiece(ctx,(x1+x2)/2,(y1+y2)/2,scale,angle);
   ctx.beginPath();
   ctx.moveTo(x1, y1);
   ctx.lineTo(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k);
   ctx.stroke();
+  if (scale !== 1 || angle) ctx.restore();
 }
 
 // Any other shape that can be moved on its own, like a text line or a bar. box is where it sits
 // (unmoved); draw(ctx) paints it there. Call it every frame, visible or not, so piece keys stay stable.
-export function piece(ctx, box, draw) {
+export function piece(ctx, box, draw, type = 'shape') {
   const P = partBegin();
-  partRecord(P, { x: box.x + P.ox, y: box.y + P.oy, w: box.w, h: box.h }, 'shape');
-  if (!draw) return;
+  partRecord(P, { x: box.x + P.ox, y: box.y + P.oy, w: box.w, h: box.h }, type);
+  if (!draw || hiddenPiece(P.key)) return;
   ctx.save();
   ctx.translate(P.ox, P.oy);
+  transformPiece(ctx,box.x+box.w/2,box.y+box.h/2,pieceScale(P.key),pieceAngle(P.key));
   draw(ctx);
   ctx.restore();
 }

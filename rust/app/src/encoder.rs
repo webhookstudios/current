@@ -379,7 +379,7 @@ pub async fn export_start(opts: Value) -> Res<bool> {
 pub fn export_frame(bytes: &[u8]) -> Res<String> {
     let mut slot = lock(job_slot());
     let Some(j) = slot.as_mut() else {
-        return Err("Export was cancelled.".into());
+        return Err("Export was canceled.".into());
     };
     let expected = u64::from(j.opts.width)
         .checked_mul(u64::from(j.opts.height))
@@ -396,7 +396,7 @@ pub fn export_frame(bytes: &[u8]) -> Res<String> {
         });
     }
     let Some(stdin) = j.stdin.as_mut() else {
-        return Err("Export was cancelled.".into());
+        return Err("Export was canceled.".into());
     };
     stdin.write_all(bytes).map_err(|_| {
         let e = lock(&j.stderr).trim().to_string();
@@ -416,7 +416,7 @@ pub async fn export_finish() -> Res<Value> {
         crate::gpu::clear_export();
         let mut j = lock(job_slot())
             .take()
-            .ok_or_else(|| "Export was cancelled.".to_string())?;
+            .ok_or_else(|| "Export was canceled.".to_string())?;
         drop(j.stdin.take());
         let status = j.child.wait().map_err(err)?;
         std::thread::sleep(Duration::from_millis(30));
@@ -450,9 +450,129 @@ pub async fn export_cancel() -> bool {
 
 // ---------- media proxies ----------
 
+/// Decode a video's audio on the container's timeline, including silence
+/// before an audio track that starts later than the picture.
+pub fn timed_audio(body: &[u8]) -> Res<Vec<u8>> {
+    let src: PathBuf = serde_json::from_slice(body).map_err(err)?;
+    if !src.is_file() {
+        return Err("Missing media file".into());
+    }
+    let output = ffmpeg()
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "file,pipe",
+            "-threads",
+            "1",
+            "-copyts",
+            "-start_at_zero",
+            "-i",
+        ])
+        .arg(src)
+        .args([
+            "-map",
+            "0:a:0",
+            "-vn",
+            "-af",
+            "aresample=48000:async=1:first_pts=0",
+            "-c:a",
+            "pcm_s16le",
+            "-f",
+            "wav",
+            "pipe:1",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(err)?;
+    if !output.status.success() || output.stdout.is_empty() {
+        return Err("No readable audio track".into());
+    }
+    Ok(output.stdout)
+}
+
 fn proxy_locks() -> &'static Mutex<HashMap<PathBuf, Arc<Mutex<()>>>> {
     static L: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
     L.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+// Downsample audio for the timeline without transferring an entire video
+// through the webview. Keep left and right peaks even for out-of-phase audio.
+fn waveform(mut input: impl std::io::Read) -> std::io::Result<Vec<f32>> {
+    let mut peaks = Vec::new();
+    let mut block = [0u8; 320 * 2 * 2]; // 20 ms at 16 kHz, stereo s16le
+    loop {
+        let mut used = 0;
+        while used < block.len() {
+            let n = input.read(&mut block[used..])?;
+            if n == 0 {
+                break;
+            }
+            used += n;
+        }
+        if used == 0 {
+            break;
+        }
+        let peak = block[..used]
+            .chunks_exact(2)
+            .map(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs())
+            .max()
+            .unwrap_or(0);
+        peaks.push(f32::from(peak) / 32768.0);
+        if used < block.len() {
+            break;
+        }
+    }
+    Ok(peaks)
+}
+
+#[tauri::command]
+pub async fn media_waveform(src: String) -> Res<Vec<f32>> {
+    static JOB: Mutex<()> = Mutex::new(());
+    tauri::async_runtime::spawn_blocking(move || {
+        if !Path::new(&src).is_file() {
+            return Err("Missing media file".into());
+        }
+        let _job = lock(&JOB);
+        let mut child = ffmpeg()
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file,pipe",
+                "-threads",
+                "1",
+                "-i",
+            ])
+            .arg(src)
+            .args([
+                "-map", "0:a:0", "-vn", "-t", "86400", "-ac", "2", "-ar", "16000", "-f", "s16le",
+                "pipe:1",
+            ])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(err)?;
+        let result = waveform(child.stdout.take().unwrap());
+        let status = child.wait().map_err(err)?;
+        if !status.success() {
+            return Err("No readable audio for this waveform".into());
+        }
+        result.map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[test]
+fn waveform_records_both_channels_and_partial_blocks() {
+    let mut data = vec![0u8; 1284];
+    data[2..4].copy_from_slice(&i16::MIN.to_le_bytes());
+    data[1280..1282].copy_from_slice(&16384i16.to_le_bytes());
+    assert_eq!(waveform(data.as_slice()).unwrap(), vec![1.0, 0.5]);
 }
 
 fn run_proxy(src: &str, tmp: &Path, with_audio: bool) -> Result<(), String> {

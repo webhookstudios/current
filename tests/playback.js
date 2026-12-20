@@ -18,6 +18,9 @@ try {
   const p = A.app.player;
   p.seek(1);
   p.play();
+  const startup = performance.now();
+  while (p.startPending && performance.now() - startup < 2500) await new Promise((r) => setTimeout(r, 15));
+  log('preview startup', Math.round(performance.now() - startup), 'ms');
   await new Promise((r) => setTimeout(r, 900));
   const first = p.source(c);
   await new Promise((r) => setTimeout(r, 1100));

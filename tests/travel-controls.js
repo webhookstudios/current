@@ -2,6 +2,8 @@ import { store, select, undo, redo, clipById, splitClip } from '../src/js/state.
 import { app, importPaths, insertItem } from '../src/js/actions.js';
 import { run } from '../src/js/ui/export.js';
 import { projection } from '../src/js/templates/route-map.js';
+import { drawTemplateTo } from '../src/js/engine/renderer.js';
+import { PACKS } from '../src/js/templates/packs.js';
 import { visualSource } from '../src/js/engine/scene.js';
 const wait = () => new Promise(resolve => setTimeout(resolve,180));
 const check = (ok,msg) => { if (!ok) throw Error(msg); };
@@ -31,7 +33,13 @@ try {
   const [photo,video]=await importPaths([path('../src/img/scenes/alpine.jpg'),path('media/test1.mp4')]);
   check(photo && video,'import');
   const flight=await add('travel-flight','seq-travel-flight-motion');
-  await change('City','San Francisco');
+  await change('From city','San Francisco');
+  await change('To city','Auckland');
+  check(flight.params.texts[2]==='Auckland','arrival preset');
+  await change('To latitude',-36);
+  await change('To longitude',175);
+  check(flight.params.route.at(-1).join(',')==='175,-36','manual arrival');
+  await change('To city','Tokyo');
   check(flight.params.texts[1]==='San Francisco','departure');
   const positions=projection(flight.params.route,false).positions;
   check(positions[0][0]>positions[1][0],'Pacific crossing');
@@ -46,8 +54,8 @@ try {
   await change('Route stop','1');
   await click('Remove');
   check(map.params.route.length===5,'remove stop');
-  await change('Latitude',49);
-  await change('Longitude',10);
+  await change('From latitude',49);
+  await change('From longitude',10);
   check(map.params.route[0].join(',')==='10,49','manual coordinates');
   const canvas=document.querySelector('.route-map'), box=canvas.getBoundingClientRect();
   canvas.dispatchEvent(new MouseEvent('click',{clientX:box.left+box.width/2,clientY:box.top+box.height/2}));
@@ -66,13 +74,36 @@ try {
   check(visualSource(daily).in===5,'offset');
   const right=splitClip(daily,daily.start+1);
   check(visualSource(right).in===6 && visualSource(daily).in===5,'split');
+  const gallery=await add('travel-polaroids','seq-travel-polaroids-editorial');
+  check(gallery.name==='Instant Photo Triptych' && !PACKS.some(p=>p.name.includes('Polaroid')),'template name');
+  const pictures = document.createElement('canvas');
+  pictures.width = 640; pictures.height = 360;
+  const ctx = pictures.getContext('2d');
+  const pixels = () => {
+    drawTemplateTo(ctx,gallery,640,360,gallery.start+2);
+    return ctx.getImageData(0,0,640,360).data;
+  };
+  const galleryBefore = pixels();
+  await change('Center photo',photo.id);
+  const galleryAfter = pixels();
+  check(gallery.params.photos[1]===photo.id && !gallery.params.photos[0] && !gallery.params.photos[2],'independent photo choices');
+  check(galleryAfter.some((v,i)=>v!==galleryBefore[i]),'replacement did not render');
+  await change('Left photo',photo.id);
+  await change('Right photo',photo.id);
+  await change('Left photo','');
+  check(!gallery.params.photos[0] && gallery.params.photos[1]===photo.id && gallery.params.photos[2]===photo.id,'restore one original');
+  await insertItem({kind:'background',id:'bg-photo-alpine'},{time:20});
+  const backdrop = store.project.clips.find(c=>c.template==='bg-photo-alpine');
+  select(backdrop.id); store.emit('inspect','style'); await wait();
+  await change('Background photo',photo.id);
+  check(backdrop.params.photos[0]===photo.id,'photo background inspector');
   const project=store.project;
   const bgTrack=project.tracks.filter(t=>t.kind==='video').at(-1);
   const bgs=['bg-navy','bg-paper','bg-notebook'].map((template,i)=>({
     type:'background',template,id:'bg'+i,start:i*3,duration:3,trackId:bgTrack.id,
     params:i ? {} : {colors:['#0d2030']}
   }));
-  const ids=[flight.id,journal.id,daily.id];
+  const ids=[flight.id,journal.id,daily.id,gallery.id];
   project.clips=ids.map((id,i)=>({...clipById(id),start:i*3,duration:3}));
   project.clips[0].params.texts[0]='Across the Pacific';
   project.clips[0].params.texts[3]='Via Honolulu';

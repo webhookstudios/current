@@ -26,7 +26,6 @@ intro('pro-frame', 'Line Frame', 5, [['background', 'bg-charcoal', { colors: ['#
 intro('pro-bands', 'Bold Bands', 5, [['background', 'bg-black', { colors: ['#0e1116'] }], ['title', 'pro-bands'], ['audio', 'sfx-whoosh', { at: 0.05 }]]);
 intro('pro-chart', 'Chart Rise', 5, [['background', 'bg-black', { colors: ['#111827'] }], ['title', 'pro-chart'], ['audio', 'sfx-whoosh', { at: 0.15 }]]);
 intro('pro-number', 'Chapter Number', 5, [['background', 'bg-white', { colors: ['#faf3e3'] }], ['title', 'chapter-book'], ['audio', 'sfx-swipe', { at: 0.35 }]]);
-intro('pro-number-classic', 'Chapter Number · Classic', 5, [['background', 'bg-charcoal', { colors: ['#18181b'] }], ['title', 'pro-number'], ['audio', 'sfx-swipe', { at: 0.35 }]]);
 intro('pro-monogram', 'Monogram', 5, [['background', 'bg-white'], ['title', 'pro-monogram'], ['audio', 'sfx-pop', { at: 0.1 }]]);
 intro('pro-shutter', 'Shutter', 5, [['background', 'bg-white', { colors: ['#fdf6e3'] }], ['title', 'pro-shutter'], ['audio', 'sfx-swipe', { at: 0.35 }]]);
 // Charts in the vein of Chart Rise (scenes in seq-charts.js), each with a matching outro.
@@ -148,6 +147,10 @@ for (const p of P) {
     const [id,...colors]=replacement;
     Object.assign(p.layers.find(l=>l.kind==='background'),{id,colors});
     p.layers.find(l=>l.kind==='title').id += '-motion';
+  }
+  for (const layer of p.layers) {
+    if (layer.kind === 'background' && layer.id.startsWith('bg-photo-'))
+      layer.params = { photoShade:true, ...layer.params };
   }
   p.authored = !!replacement || p.role==='mid' || p.id.startsWith('intro-pro-') ||
     p.id.startsWith('outro-pro-') || p.layers.some(l => ['daily-notes','travel-notes','logo-orbit','logo-shutter'].includes(l.id));

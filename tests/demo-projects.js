@@ -8,21 +8,10 @@ const output=file=>decodeURIComponent(new URL('./out/'+file,import.meta.url).pat
 const check=(ok,label)=>{if(!ok) throw Error(label);};
 try {
   await editorReady;
-  const cards=[...document.querySelectorAll('.demo-card')];
-  check(cards.length===5,'gallery');
-  const sheet=Object.assign(document.createElement('canvas'),{width:960,height:810});
-  const ctx=sheet.getContext('2d');
-  cards.forEach((card,i)=>ctx.drawImage(card.querySelector('canvas'),i%2*480,Math.floor(i/2)*270));
-  await window.native.writeText(output('demo-gallery.b64'),sheet.toDataURL('image/jpeg',.95).split(',')[1]);
-  cards[0].click();
-  for(let j=0;j<300 && cards[0].isConnected;j++) {
-    if(!cards[0].disabled) throw Error(document.querySelector('#toasts')?.innerText||'gallery failed');
-    await new Promise(r=>setTimeout(r,100));
-  }
-  check(!cards[0].isConnected && !store.path && !store.dirty,'fresh demo');
+  check(!document.querySelector('.start .demo-card'),'demos still appear on the start screen');
   const projects=[];
-  for(const [index,demo] of DEMOS.entries()) {
-    const p=index?await buildDemo(demo):store.project;
+  for(const demo of DEMOS) {
+    const p=await buildDemo(demo);
     check(p.name===demo.name && p.clips.length===15,'project '+demo.name);
     const music=p.clips.find(c=>c.type==='audio');
     check(music.duration===21.5,'score duration '+music.duration);

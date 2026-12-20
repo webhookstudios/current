@@ -3,18 +3,19 @@ import {
   store, edit, makeClip, addClip, mediaById, clipById, trackById, mainTrack, freeTrack, trackClips, clipEnd,
   removeClips, splitClip, selectedClips, select, prevAdjacent, nextAdjacent, cloneClip, VISUAL, AUDIBLE, checkpoint, changed, maxDuration, ensureTrack,
 } from './state.js';
-import { probe, warm } from './engine/media.js';
+import { adoptMediaCache, clearMediaCache, probe, warm } from './engine/media.js';
 import { titleById } from './templates/titles.js';
 import { elementById, backgroundById } from './templates/elements.js';
 import { effectById, filterById } from './templates/effects.js';
 import { transitionById } from './templates/transitions.js';
-import { AUDIO_LIBRARY, libraryAudioPath } from './templates/audiolib.js';
+import { AUDIO_LIBRARY, librarySound } from './templates/audiolib.js';
 import { toast } from './ui/widgets.js';
 import { packById } from './templates/packs.js';
 import { TIMER } from './templates/scenekit.js';
 import { videoTracks, projectDuration } from './state.js';
-import { EPS, mediaKind, baseName, clamp } from './util.js';
+import { EPS, mediaKind, baseName, clamp, uid } from './util.js';
 import { brandClip } from './brand.js';
+import { clipKeys, retimeClipKeyframes, transformAt } from './engine/keyframes.js';
 
 export const app = { player: null, busy: null }; // filled in by app.js
 
@@ -31,7 +32,7 @@ export async function importPaths(paths) {
       store.project.media.push(m);
       added.push(m);
       warm(m);
-      store.dirty = true;
+      changed();
       store.emit('media');
     } catch (e) {
       toast(`Could not import ${baseName(p)}: ${e.message}`, 'err', 6000);
@@ -40,15 +41,57 @@ export async function importPaths(paths) {
   return added;
 }
 
+// Relinking changes the media record. Clips, template slots and all of their
+// transforms, trim points and effects keep referring to the same media ID.
+export async function relinkMedia(id,path,{ matchOriginal = false } = {}) {
+  const original = mediaById(id);
+  if (!original) throw new Error('This media is no longer in the project.');
+  if (mediaKind(path) !== original.type) throw new Error('Choose a file of the same media type.');
+  if (!(await window.native.exists(path))) throw new Error('That file could not be found.');
+  const replacement = await probe(path);
+  try {
+    if (mediaById(id) !== original) throw new Error('The project changed while locating this file. Try again.');
+    const tolerance = Math.max(.05,1/store.project.fps);
+    if (matchOriginal && (
+      (original.width && original.width !== replacement.width) ||
+      (original.height && original.height !== replacement.height) ||
+      (original.duration && Math.abs(original.duration-replacement.duration)>tolerance)
+    )) throw new Error('The file with this name has different dimensions or duration. Locate the original.');
+    if (original.type !== 'image') {
+      const required = store.project.clips.reduce((end,c) => {
+        if (c.mediaId === id) return Math.max(end,(c.in || 0)+c.duration*(c.speed || 1));
+        if (c.params?.journal?.mediaId === id) return Math.max(end,(c.params.journal.offset || 0)+c.duration);
+        return end;
+      },0);
+      const available = Math.min(required, original.duration || Infinity);
+      if (!Number.isFinite(replacement.duration) || replacement.duration <= 0 ||
+          replacement.duration + tolerance < available)
+        throw new Error('This file is too short for the existing trims. Choose the original recording.');
+    }
+    edit(() => {
+      delete original.proxy;
+      const { id:probedId, name, ...metadata } = replacement;
+      Object.assign(original,metadata,{ missing:false });
+      adoptMediaCache(replacement,original);
+      app.player.exact.clear();
+    });
+    warm(original);
+    app.player.seek(store.time);
+    store.emit('media');
+    return original;
+  } finally {
+    clearMediaCache(replacement.id);
+  }
+}
+
 async function libraryMedia(item) {
   const stop = app.busy?.(`Preparing ${item.name}…`);
   try {
-    const path = await libraryAudioPath(item);
+    const { path, buffer } = await librarySound(item);
     let m = store.project.media.find((x) => x.path === path);
     if (!m) {
-      m = await probe(path);
-      m.name = item.name;
-      m.library = item.id;
+      m = { id: uid('m'), type: 'audio', path, name: item.name, library: item.id,
+        duration: buffer.duration, hasAudio: true };
       store.project.media.push(m);
       warm(m);
       store.emit('media');
@@ -151,6 +194,7 @@ export async function insertPack(pack, at, quiet = false) {
       brandClip(c, L.kind === 'title' ? titleById(L.id) : L.kind === 'element' ? elementById(L.id) : null);
     }
     if (c.transform) Object.assign(c.transform, { x: L.x ?? 0, y: L.y ?? 0, scale: L.scale ?? 1 });
+    c.sourcePackId = pack.id;
     made.push({ c, off: L.at || 0, audio: L.kind === 'audio' });
   }
   edit(() => {
@@ -247,18 +291,29 @@ export function splitAtPlayhead() {
 }
 
 export function deleteSelected(ripple = false) {
+  const part = store.selectedPiece;
+  if (part && store.selection.size === 1 && store.selection.has(part.clipId)) {
+    const c = clipById(part.clipId);
+    if (!c || trackById(c.trackId)?.locked) return;
+    store.selectedPiece = null;
+    edit(() => {
+      c.params.hiddenPieces = { ...c.params.hiddenPieces, [part.key]: true };
+    });
+    return;
+  }
   if (store.selectedTransition) {
     const { clipId, side } = store.selectedTransition;
     const c = clipById(clipId);
-    if (c) edit(() => { if (side === 'in') c.tIn = null; else c.tOut = null; });
+    if (c && !trackById(c.trackId)?.locked) edit(() => { if (side === 'in') c.tIn = null; else c.tOut = null; });
     store.selectedTransition = null;
     store.emit('selection');
     return;
   }
   const ids = [...store.selection].filter((id) => !trackById(clipById(id)?.trackId)?.locked);
   if (!ids.length) return;
-  edit(() => removeClips(ids, ripple));
+  edit(() => removeClips(ids, ripple, { syncMain: true }));
   store.emit('selection');
+  if (ripple) app.player?.seek(Math.min(store.time, projectDuration()));
 }
 
 export function duplicateSelected() {
@@ -282,7 +337,11 @@ export function copySelected() {
   store.clipboard = sel.map((c) => ({ ...JSON.parse(JSON.stringify(c)), _off: c.start - t0 }));
   toast(`Copied ${sel.length} clip${sel.length > 1 ? 's' : ''}`);
 }
-export function cutSelected() { copySelected(); deleteSelected(); }
+export function cutSelected() {
+  store.selectedPiece = null;
+  copySelected();
+  deleteSelected();
+}
 export function paste() {
   if (!store.clipboard?.length) return;
   edit(() => {
@@ -316,6 +375,10 @@ export function freezeFrame() {
     hold.speed = 0.0001;
     hold.duration = 2;
     hold.muted = true;
+    if (clipKeys(c, 'transform').length) {
+      hold.transform = transformAt(c, t);
+      delete hold.keyframes;
+    }
     hold.tIn = hold.tOut = null;
     hold.name = 'Freeze frame';
     for (const o of store.project.clips) if (o.trackId === c.trackId && o.start >= t - EPS && o.id !== hold.id) o.start += 2;
@@ -332,6 +395,7 @@ export function detachAudio() {
     const ids = vids.map((v) => {
       const a = makeClip('audio', { mediaId: v.mediaId, name: `${v.name} (audio)`, duration: v.duration, in: v.in, start: v.start });
       a.speed = v.speed; a.volume = v.volume; a.fadeIn = v.fadeIn; a.fadeOut = v.fadeOut; a.audioFx = JSON.parse(JSON.stringify(v.audioFx || a.audioFx));
+      if (clipKeys(v, 'volume').length) a.keyframes = { volume: v.keyframes.volume.map((key) => ({ ...key })) };
       a.trackId = freeTrack('audio', a.start, clipEnd(a)).id;
       addClip(a, { overwrite: false });
       v.muted = true;
@@ -347,6 +411,7 @@ export function setSpeed(c, speed) {
   const srcLen = c.duration * oldSpeed;
   c.speed = speed;
   c.duration = Math.min(srcLen / speed, maxDuration(c));
+  retimeClipKeyframes(c, oldSpeed / speed);
 }
 
 export function selectAll() { select(store.project.clips.map((c) => c.id)); }

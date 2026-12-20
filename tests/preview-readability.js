@@ -2,7 +2,7 @@
 import { TITLES } from '../src/js/templates/titles.js';
 import { PACKS } from '../src/js/templates/packs.js';
 import { makeThumbCanvas, drawPreview, postersReady, sampleShade } from '../src/js/ui/previews.js';
-import { shotNames, motionShot, previewFrame, samplePair } from '../src/js/ui/preview-media.js';
+import { shotNames, motionShot, previewFrame, previewSubject, samplePair } from '../src/js/ui/preview-media.js';
 import { setTab } from '../src/js/ui/library.js';
 import { store, newProject } from '../src/js/state.js';
 
@@ -48,6 +48,23 @@ try {
     check(previewFrame([id],0,1.25).toDataURL() !== first,id+' static');
     check(previewFrame([id],0,5).toDataURL() === first,id+' loop drift');
   }
+  const socialItems = [...TITLES.filter(t => t.cat==='Social' || t.id==='lt-handle'),
+    ...PACKS.filter(p => ['outro-like-share','outro-swipe','outro-watch-next'].includes(p.id))];
+  for (const item of socialItems) {
+    check(previewSubject(item)==='Social' && samplePair(item).every(id=>['studio','mic','typing','interview'].includes(id)), item.id+' social backdrop');
+    check(samplePair(item,'Nature','lake')[0]==='lake', 'manual background override');
+  }
+  const grid = document.querySelector('#library .grid');
+  setTab('title','All');
+  grid.scrollTop = 500;
+  check(grid.scrollTop>0, 'title list could not scroll');
+  document.querySelector('#library .lib-tab[data-tab="pack"]').click();
+  check(grid.scrollTop===0, 'tab inherited scroll');
+  setTab('pack','Intros');
+  grid.scrollTop = 500;
+  check(grid.scrollTop>0, 'intro list could not scroll');
+  document.querySelector('#library .lib-cat[data-cat="Outros"]').click();
+  check(grid.scrollTop===0, 'category inherited scroll');
   for (const [tab,cat] of [['title','Essential'],['pack','Education']]) {
     setTab(tab,cat);
     await wait(100);
@@ -65,13 +82,19 @@ try {
     const copy=proof.querySelector('.proof-copy');
     check(copy.innerText.length && parseFloat(getComputedStyle(copy).fontSize)>=16,'readable text');
     const play=proof.querySelector('button'), slider=proof.querySelector('input[type=range]');
+    const fill = () => parseFloat(getComputedStyle(slider).getPropertyValue('--fill'));
+    const matchesPlayhead = () => Math.abs(fill() - (100 * slider.valueAsNumber / Number(slider.max))) < .001;
     const initial=slider.value;
-    play.click();
+    check(play.innerText==='Pause' && fill()===0,'starts automatically at zero');
     for (let i=0; i<60 && slider.value===initial; i++) await wait(50);
     play.click();
-    check(slider.value!==initial && play.innerText==='Play','play and pause');
+    check(slider.value!==initial && play.innerText==='Play' && fill()>0 && matchesPlayhead(),'progress follows playback');
+    const pausedFill = fill();
+    await wait(100);
+    check(fill()===pausedFill,'progress stays paused');
     slider.value='0.5'; slider.dispatchEvent(new Event('input'));
     check(proof.querySelector('span').textContent.startsWith('0.5'),'scrub');
+    check(matchesPlayhead(),'progress follows scrubbing');
     if (tab==='pack') check(!proof.querySelector('input[type=checkbox]'),'authored background');
     document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
     check(!proof.isConnected,'close');

@@ -31,7 +31,7 @@ function stepLabel(name, inp = {}) {
     case 'view_media': return `Looking through ${m || 'a file'}`;
     case 'view_media_frame': return `Checking a frame of ${m || 'a file'}`;
     case 'view_frame': return `Checking the video at ${clockLabel(inp.time || 0)}`;
-    case 'analyse_media': return `Analysing ${m || 'a file'}`;
+    case 'analyse_media': return `Analyzing ${m || 'a file'}`;
     case 'get_media_transcript': return `Listening to ${m || 'a file'}`;
     case 'get_transcript': return 'Listening to the video';
     case 'find_pauses': return 'Finding pauses';

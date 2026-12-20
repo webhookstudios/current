@@ -8,6 +8,7 @@ import { app, insertItem, applyLookToClip, setTransition, splitAtPlayhead, split
 import { dnd } from './dnd.js';
 import { stripFrameAt, peaks, thumbs } from '../engine/media.js';
 import { playPath } from '../engine/media.js';
+import { shiftClipKeyframes, visibleKeys } from '../engine/keyframes.js';
 import { transitionById } from '../templates/transitions.js';
 import { showMenu, toast } from './widgets.js';
 import { openVoiceover } from './voiceover.js';
@@ -268,8 +269,22 @@ function clipEl(c, th) {
   if (c.anim && (c.anim.in || c.anim.out || c.anim.loop || c.anim.matte || c.anim.shutter || c.params?.typeMotion)) fx.push('Anim');
   if (fx.length) el.append(h('div.fxdot', fx.map((f) => h('i', f))));
   // fades
-  if (c.fadeIn > 0) el.append(h('div.fade', { style: { left: 0, width: timeToX(c.fadeIn) + 'px', background: 'linear-gradient(to top right, #0008 50%, transparent 50%)' } }));
-  if (c.fadeOut > 0) el.append(h('div.fade', { style: { right: 0, width: timeToX(c.fadeOut) + 'px', background: 'linear-gradient(to top left, #0008 50%, transparent 50%)' } }));
+  if (c.fadeIn > 0) el.append(h('div.fade', { style: { left: 0, width: timeToX(Math.min(c.fadeIn, c.duration)) + 'px', background: 'linear-gradient(to top right, #0008 50%, transparent 50%)' } }));
+  if (c.fadeOut > 0) el.append(h('div.fade', { style: { right: 0, width: timeToX(Math.min(c.fadeOut, c.duration)) + 'px', background: 'linear-gradient(to top left, #0008 50%, transparent 50%)' } }));
+  for (const channel of ['transform', 'volume']) for (const { at } of visibleKeys(c, channel)) {
+    const title = `${channel === 'transform' ? 'Transform' : 'Volume'} keyframe at ${fmtTime(c.start + at, store.project.fps)}`;
+    el.append(h('button.clip-keyframe', {
+      type: 'button', title, 'aria-label': title, 'data-channel': channel,
+      style: { left: `clamp(13px, ${Math.max(0, Math.min(100, at / c.duration * 100))}%, calc(100% - 13px))` },
+      onpointerdown: (e) => e.stopPropagation(),
+      onclick: (e) => {
+        e.stopPropagation();
+        select(c.id);
+        app.player.seek(c.start + at);
+        store.emit('inspect', channel === 'transform' ? 'video' : 'audio', channel === 'transform' ? 'Transform' : 'Volume');
+      },
+    }));
+  }
   el.append(h('div.trim.l', { 'data-trim': 'l' }), h('div.trim.r', { 'data-trim': 'r' }));
   return el;
 }
@@ -392,7 +407,7 @@ function placePlayhead(follow) {
   // A voiceover can run past the end of the project: grow the timeline ahead of the playhead.
   const need = x + 30 * store.zoom;
   if (parseFloat(content.style.width) < need) { content.style.width = need + 'px'; drawRuler(); }
-  if (follow && store.playing) {
+  if (follow && store.playing && !app.player.scrubbing) {
     if (x > scroll.scrollLeft + scroll.clientWidth - 60) scroll.scrollLeft = x - 120;
     else if (x < scroll.scrollLeft) scroll.scrollLeft = Math.max(0, x - 60);
   }
@@ -414,12 +429,20 @@ function trackAtY(y) {
 function layoutY(y) { return y - RULER_H; }
 
 function onRulerDown(e) {
+  if (e.button !== 0) return;
   e.preventDefault();
+  app.player.beginScrub();
   const move = (ev) => app.player.seek(xToTime(contentX(ev)));
   move(e);
-  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+  const up = () => {
+    app.player.endScrub();
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+  };
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
 }
 
 function onTracksDown(e) {
@@ -431,37 +454,62 @@ function onTracksDown(e) {
   const c = clipById(clipNode.dataset.clip);
   if (!c) return;
   const tr = trackById(c.trackId);
-  const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+  const trim = e.target.dataset.trim;
+  const additive = !trim && (e.shiftKey || e.ctrlKey || e.metaKey);
   if (additive) select(c.id, true);
   else if (!store.selection.has(c.id)) select(c.id);
-  if (tr?.locked) return;
-  const trim = e.target.dataset.trim;
+  if (tr?.locked || !store.selection.has(c.id)) return;
   const x0 = contentX(e), y0 = contentY(e);
-  const sel = [...store.selection].map(clipById).filter(Boolean);
-  const orig = new Map(sel.map((o) => [o.id, { start: o.start, duration: o.duration, in: o.in, journalOffset: o.params?.journal?.offset || 0, trackId: o.trackId }]));
+  const sel = trim ? [c] : selectedClips().filter((s) => !trackById(s.trackId)?.locked);
+  const orig = new Map(sel.map((o) => [o.id, {
+    start: o.start, duration: o.duration, in: o.in, journalOffset: o.params?.journal?.offset || 0,
+    trackId: o.trackId, keyframes: o.keyframes,
+  }]));
   let started = false;
   const exclude = new Set(sel.map((o) => o.id));
+  const neighbors = trim ? trackClips(c.trackId).filter((o) => o.id !== c.id) : [];
+  const before = Math.max(0, ...neighbors.filter((o) => clipEnd(o) <= c.start + EPS).map(clipEnd));
+  const after = Math.min(Infinity, ...neighbors.filter((o) => o.start >= clipEnd(c) - EPS).map((o) => o.start));
+  const fps = store.project.fps || 30;
+  const minLength = Math.min(c.duration, 1 / fps);
+  let snapAt;
+  const trimEdge = (raw, low, high) => {
+    const snapped = snapTime(raw, store.zoom, exclude);
+    const edge = clamp(snapped === raw ? Math.round(raw * fps) / fps : snapped, low, high);
+    if (edge === snapped && snapped !== raw) snapAt = edge;
+    return edge;
+  };
+  const begin = () => {
+    if (started) return;
+    checkpoint();
+    started = true;
+  };
   const move = (ev) => {
     const dx = contentX(ev) - x0;
-    if (!started) { if (Math.abs(dx) < 3 && Math.abs(contentY(ev) - y0) < 3) return; started = true; checkpoint(); }
+    if (!started && Math.abs(dx) < 3 && (trim || Math.abs(contentY(ev) - y0) < 3)) return;
     let dt = dx / store.zoom;
-    let snapAt = null;
+    snapAt = null;
     if (trim === 'l') {
       const o = orig.get(c.id);
-      let ns = snapTime(o.start + dt, store.zoom, exclude);
-      snapAt = ns !== o.start + dt ? ns : null;
-      const minStart = c.type === 'video' || c.type === 'audio' ? o.start - (o.in || 0) / (c.speed || 1) : -Infinity;
-      ns = clamp(ns, Math.max(0, minStart), o.start + o.duration - 0.1);
+      const speed = c.speed ?? 1;
+      const minStart = (c.type === 'video' || c.type === 'audio') && speed > 0 ? o.start - (o.in || 0) / speed : -Infinity;
+      const ns = trimEdge(o.start + dt, Math.min(o.start, Math.max(before, minStart)), o.start + o.duration - minLength);
+      if (!started && Math.abs(ns - o.start) < EPS) return;
+      begin();
       const by = ns - o.start;
       c.start = ns; c.duration = o.duration - by;
-      if ('in' in c) c.in = (o.in || 0) + by * (c.speed || 1);
+      if ('in' in c) c.in = Math.max(0, (o.in || 0) + by * speed);
       if (c.params?.journal?.type === 'video') c.params.journal.offset = Math.max(0, o.journalOffset + by);
+      shiftClipKeyframes(c, by, o.keyframes);
     } else if (trim === 'r') {
       const o = orig.get(c.id);
-      let ne = snapTime(o.start + o.duration + dt, store.zoom, exclude);
-      snapAt = ne !== o.start + o.duration + dt ? ne : null;
-      c.duration = clamp(ne - o.start, 0.1, maxDuration(c));
+      const limit = Math.min(after, o.start + maxDuration(c));
+      const duration = trimEdge(o.start + o.duration + dt, o.start + minLength, Math.max(o.start + minLength, limit)) - o.start;
+      if (!started && Math.abs(duration - o.duration) < EPS) return;
+      begin();
+      c.duration = duration;
     } else {
+      begin();
       // move: snap the dragged clip's start or end
       const o = orig.get(c.id);
       let ns = o.start + dt;
@@ -474,12 +522,11 @@ function onTracksDown(e) {
       // vertical: change track when all selected share a kind
       const lt = trackAtY(contentY(ev));
       const kinds = new Set(sel.map((s) => (s.type === 'audio' ? 'audio' : 'video')));
-      let trackShift = 0;
       if (lt && kinds.size === 1 && lt.track.kind === [...kinds][0] && !lt.track.locked) {
         const sameKind = store.project.tracks.filter((t) => t.kind === lt.track.kind);
-        trackShift = sameKind.indexOf(lt.track) - sameKind.indexOf(trackById(o.trackId));
-        for (const s of sel) { const i = sameKind.indexOf(trackById(orig.get(s.id).trackId)); if (i + trackShift < 0 || i + trackShift >= sameKind.length) trackShift = 0; }
-        for (const s of sel) { const i = sameKind.indexOf(trackById(orig.get(s.id).trackId)); s.trackId = sameKind[i + trackShift].id; }
+        const trackShift = sameKind.indexOf(lt.track) - sameKind.indexOf(trackById(o.trackId));
+        const destinations = sel.map((s) => sameKind[sameKind.indexOf(trackById(orig.get(s.id).trackId)) + trackShift]);
+        if (destinations.every((t) => t && !t.locked)) sel.forEach((s, i) => { s.trackId = destinations[i].id; });
       }
       for (const s of sel) s.start = orig.get(s.id).start + dt;
     }
@@ -487,17 +534,16 @@ function onTracksDown(e) {
     changed('drag');
   };
   const up = () => {
-    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
     showSnap(null);
     if (!started) { if (!additive && !trim) { select(c.id); app.player.seek(store.time); } return; }
-    // resolve overlaps (overwrite whatever the dropped clips land on)
-    for (const s of sel) { clearRange(s.trackId, s.start, clipEnd(s), s.id); }
-    for (const s of sel) for (const o of sel) if (o !== s && o.trackId === s.trackId) { /* selected clips keep their relative layout */ }
+    if (!trim) for (const s of sel) clearRange(s.trackId, s.start, clipEnd(s), exclude);
     changed();
     app.player.seek(store.time);
   };
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
 }
 
 function showSnap(t) {
@@ -546,6 +592,7 @@ function onContext(e) {
     return;
   }
   const c = clipById(node.dataset.clip);
+  store.selectedPiece = null;
   if (!store.selection.has(c.id)) select(c.id);
   const isAv = c.type === 'video' || c.type === 'audio';
   showMenu(e.clientX, e.clientY, [

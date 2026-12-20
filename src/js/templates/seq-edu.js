@@ -896,7 +896,7 @@ seq('myth', 'Myth vs Fact', 'paper', { dur: 7, sfx: [['sfx-error', 1.2], ['sfx-d
 seq('cause', 'Cause and Effect', 'mint', { dur: 7, sfx: swipe, texts: ['Cause and effect', 'Cause', 'A week of heavy rain', 'Effect', 'Rivers flood the valley'] }, causeEffect);
 seq('qotd', 'Question of the Day', 'lilac', { sfx: pop, texts: ['Question of the day', 'If you could invent one thing, what would it be?', 'Mon', '14'] }, questionDay);
 seq('summary', 'In Summary', 'navy', { dur: 7, sfx: swipe, texts: ['In summary', 'Energy can’t be made or destroyed', 'It changes from one form to another', 'Some is always lost as heat'] }, (c, S) => pointCards(c, S, 'summary'));
-seq('lab', 'Lab Activity', 'mint', { dur: 7, sfx: pop, texts: ['Lab activity', 'Make a simple volcano', 'Baking soda', 'Vinegar', 'Food colouring'] }, (c, S) => markRows(c, S, { icon: 'flask', mark: 'dot', boxed: true }));
+seq('lab', 'Lab Activity', 'mint', { dur: 7, sfx: pop, texts: ['Lab activity', 'Make a simple volcano', 'Baking soda', 'Vinegar', 'Food coloring'] }, (c, S) => markRows(c, S, { icon: 'flask', mark: 'dot', boxed: true }));
 seq('remember', 'Remember This', 'sun', { sfx: pop, texts: ['Remember', 'Always show your working, even when the answer seems obvious.'] }, rememberNote);
 
 // Retired in 1.6 (its bars could not show a real class's answers); kept out of the library so

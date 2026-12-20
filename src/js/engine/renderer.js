@@ -1,3 +1,4 @@
+import { images } from './media.js';
 // WebGL2 compositor: places each clip into a frame-sized layer (transform, crop, chroma key),
 // grades it, runs its effects, mixes transitions and blends layers bottom to top.
 import { TRANSITION_HEADER, transitionById } from '../templates/transitions.js';
@@ -9,6 +10,7 @@ import { animDelta } from '../templates/anims.js';
 import { beginParts, endParts } from '../templates/textfx.js';
 import { visualSource, visualStack, sortedByTrack, localTime, zoomAt } from './scene.js';
 import { hexToRgb } from '../util.js';
+import { transformAt } from './keyframes.js';
 
 const VS_QUAD = `#version 300 es
 in vec2 aPos; out vec2 vUv;
@@ -113,7 +115,7 @@ function ortho3(tx, ty, rot, sx, sy) {
 }
 
 export function clipPlacement(clip, t, W, H, sw, sh) {
-  const tf = clip.transform || {};
+  const tf = transformAt(clip, t);
   const ad = animDelta(clip, localTime(clip, t));
   const fit = Math.min(W / sw, H / sh);
   const sc = (tf.scale ?? 1) * ad.scale;
@@ -236,6 +238,29 @@ export class Compositor {
   }
   draw() { this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, 4); }
 
+  // Only live playback may skip a frame. Never wait synchronously for the GPU
+  // or queue more full-frame effects when the previous draw is still running.
+  previewReady() {
+    const gl = this.gl;
+    if (gl.isContextLost()) return false;
+    if (!this.previewFence) return true;
+    const status = gl.clientWaitSync(this.previewFence, 0, 0);
+    if (status === gl.TIMEOUT_EXPIRED) return false;
+    this.clearPreviewFence();
+    return status !== gl.WAIT_FAILED;
+  }
+
+  markPreview() {
+    const gl = this.gl;
+    this.previewFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+  }
+
+  clearPreviewFence() {
+    if (this.previewFence) this.gl.deleteSync(this.previewFence);
+    this.previewFence = null;
+  }
+
   // Upload an element/canvas to a cached texture.
   upload(key, el, w, h, always) {
     const gl = this.gl;
@@ -250,7 +275,11 @@ export class Compositor {
     if (!always && e.ok && e.src === el) return e;
     gl.bindTexture(gl.TEXTURE_2D, e.tex);
     try {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+      if (e.ok && e.w === w && e.h === h && el instanceof HTMLCanvasElement) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, el);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+      }
       e.ok = true; e.w = w; e.h = h; e.src = el;
     } catch { /* not ready */ }
     return e;
@@ -329,13 +358,21 @@ export class Compositor {
     this.release(acc);
     // Retain recently used media during scrubbing and free idle textures and
     // template backing stores even when the clip is still on the timeline.
-    if (!opts.keepTextures && this.frameNo % 30 === 0) {
+    // A 4K canvas and its texture occupy about 64 MiB together. Evict
+    // inactive templates by pixel cost as well as by age.
+    const maxCanvases = Math.max(1, Math.floor(96 * 1024 * 1024 / (8 * this.W * this.H)));
+    if (!opts.keepTextures && (this.frameNo % 30 === 0 || this.canvases.size > maxCanvases)) {
       const cutoff = this.frameNo - 120;
       for (const [key, entry] of this.textures) {
         if ((key.startsWith('c:') || key.startsWith('m:')) && entry.lastUsedFrame <= cutoff) this.dropTexture(key);
       }
       for (const [id, canvas] of this.canvases) {
-        if (canvas.__lastUsedFrame <= cutoff) this.canvases.delete(id);
+        if (canvas.__lastUsedFrame <= cutoff ||
+            (this.canvases.size > maxCanvases && canvas.__lastUsedFrame < this.frameNo)) {
+          this.dropTexture('c:' + id);
+          canvas.width = canvas.height = 0;
+          this.canvases.delete(id);
+        }
       }
     }
   }
@@ -371,12 +408,25 @@ export class Compositor {
       if (!e.ok) return null;
       tex = e.tex; sw = s.w; sh = s.h;
     } else if (clip.type === 'title' || clip.type === 'element' || clip.type === 'background') {
-      const cv = this.drawTemplate(clip, t, src);
-      if (!cv) return null;
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      const e = this.upload('c:' + clip.id, cv, cv.width, cv.height, true);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      tex = e.tex; sw = cv.width; sh = cv.height; premult = 1;
+      // Reuse only the artwork. Transforms, effects and transitions still run every frame.
+      const key = 'c:' + clip.id;
+      const tpl = templateOf(clip);
+      const fit = clip.params?.fitTemplate && clip.duration > 0;
+      const held = tpl?.still || (tpl?.held && !clip.params?.typeMotion &&
+        tpl.held(localTime(clip,t) * (fit ? tpl.dur/clip.duration : 1), fit ? tpl.dur : clip.duration));
+      const signature = held ? JSON.stringify([clip.template, clip.params]) : null;
+      let e = this.textures.get(key);
+      if (signature && e?.ok && e.signature === signature && e.w === this.W && e.h === this.H) {
+        e.lastUsedFrame = e.src.__lastUsedFrame = this.frameNo;
+      } else {
+        const cv = this.drawTemplate(clip, t, src);
+        if (!cv) return null;
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        e = this.upload(key, cv, cv.width, cv.height, true);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        e.signature = signature;
+      }
+      tex = e.tex; sw = e.w; sh = e.h; premult = 1;
     } else return null;
 
     const W = this.W, H = this.H;
@@ -579,6 +629,8 @@ export function drawTemplateTo(ctx, clip, W, H, t, rec, media) {
     W, H, u: Math.min(W, H) / 1080,
     t: localTime(clip, t) * (fit ? tpl.dur/clip.duration : 1), d: fit ? tpl.dur : clip.duration,
     texts: p.texts || tpl.texts || [], colors: p.colors || tpl.colors || [], font: p.font || null, scale: p.size || 1, params: p, rec, media,
+    photos: p.photos?.map(id => images.get(id)),
+    photoShade: p.photoShade ?? !!clip.sourcePackId,
   };
   beginParts(S);
   try { tpl.draw(ctx, S); } catch (e) { console.error('template', tpl.id, e); } finally { endParts(); }

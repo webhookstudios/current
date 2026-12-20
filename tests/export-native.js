@@ -15,8 +15,7 @@ try {
   });
   const same = (a, b) => a.data.every((v, i) => v === b.data[i]);
   try {
-    const first = await read('slow', 60, 0, 5);
-    const later = await read('fast', 15, 0, 8);
+    const [first, later] = await Promise.all([read('slow', 60, 0, 5), read('fast', 15, 0, 8)]);
     if (same(first, later)) throw new Error('Overlapping clips shared a frame');
     if (!same(first, await read('slow', 60, 1, 5))) throw new Error('Expected a repeated frame');
     const fast = await read('fast', 15, 1, 8);

@@ -1,11 +1,14 @@
+import { openRelinkMedia } from './relink.js';
+import { templatePhotoControls } from './template-photos.js';
+import { ARROW_CALLOUT, arrowDefaults, arrowPieceKey, arrowPoints } from '../templates/callout-arrow.js';
 import { artControls } from './vector-art.js';
 import { inkControls } from './vector-ink.js';
 import { effectsControls, coordinatedControls } from './motion-fx.js';
 import { motionControls } from './motion-controls.js';
 import { travelControls } from './travel-controls.js';
 // Right panel: properties of the selected clip, transition, or the project.
-import { h, icon, fmtDur, clamp, FONTS } from '../util.js';
-import { store, selectedClips, clipById, checkpoint, changed, edit, mediaById, clampClip, ASPECTS, defaultColor, defaultTransform, prevAdjacent } from '../state.js';
+import { h, icon, fmtDur, fmtTime, clamp, FONTS } from '../util.js';
+import { store, selectedClips, clipById, checkpoint, changed, edit, mediaById, clampClip, ASPECTS, defaultColor, defaultTransform, prevAdjacent, trackById } from '../state.js';
 import { app, setSpeed, detachAudio, retimeTimer } from '../actions.js';
 import { TIMER, clock, parseClock } from '../templates/scenekit.js';
 import { conditions, forecastDays, weatherIcon } from '../templates/weather.js';
@@ -15,6 +18,7 @@ import { EFFECTS, FILTERS, effectById, filterById } from '../templates/effects.j
 import { TRANSITIONS, transitionById } from '../templates/transitions.js';
 import { ANIM_IN, ANIM_OUT, ANIM_LOOP } from '../templates/anims.js';
 import { AUDIO_PRESETS, denoiseSource, decodeFile, normalizeGain } from '../engine/audio.js';
+import { clipKeys, keyAt, keyTime, putKey, removeKey, setClipTransform, setClipVolume, transformAt, visibleKeys, volumeAt } from '../engine/keyframes.js';
 import { BLEND_MODES } from '../engine/renderer.js';
 import { loadPeaks, playPath } from '../engine/media.js';
 import { setCropMode, startColorPick, cancelColorPick, isPicking, startAreaPick } from './preview.js';
@@ -28,6 +32,7 @@ let root, tabsEl, bodyEl, headEl;
 let tab = null;
 let shownTab = null; // the tab last drawn, to tell a tab switch from a redraw
 let currentKey = '';
+let keyframeUpdates = [];
 
 export function initInspector(el) {
   root = el;
@@ -36,13 +41,84 @@ export function initInspector(el) {
   bodyEl = h('div.insp-body');
   root.append(headEl, tabsEl, bodyEl);
   store.on('selection', () => render(true));
-  store.on('change', (k) => { if (k !== 'drag') render(false); });
+  store.on('media', () => render(false));
+  store.on('change', (k) => { if (k !== 'drag') render(false); else updateKeyframeControls(); });
+  store.on('time', updateKeyframeControls);
   store.on('inspect', (t, sec) => { if (t) tab = t; render(true); if (sec) focusSection(sec); });
   render(true);
 }
 
 // live-edit helpers: one undo step per drag
 const live = (fn) => ({ onStart: () => checkpoint(), onInput: (v) => { fn(v); changed('drag'); app.player.requestRender(); }, onChange: () => changed() });
+
+const atPlayhead = (c, channel) => keyTime(c, store.time, store.project.fps || 30, channel);
+const canKey = (c) => store.time >= c.start - 0.00001 && store.time <= c.start + c.duration + 0.00001 && !trackById(c.trackId)?.locked;
+const channelValue = (c, channel, time) => channel === 'volume' ? volumeAt(c, time) : transformAt(c, time);
+function updateKeyframeControls() { for (const update of keyframeUpdates) update(); }
+
+function keyframeControls(c, channel) {
+  const previous = h('button.ibtn.sm', { title: 'Previous keyframe', 'aria-label': 'Previous keyframe' }, '‹');
+  const next = h('button.ibtn.sm', { title: 'Next keyframe', 'aria-label': 'Next keyframe' }, '›');
+  const toggleKey = h('button.btn.small');
+  const keysAround = () => {
+    const at = atPlayhead(c, channel);
+    const keys = visibleKeys(c, channel);
+    const current = canKey(c) ? keyAt(c, channel, at) : null;
+    return [keys.findLast((k) => c.start + k.at < store.time - 0.00001 && k !== current),
+      keys.find((k) => c.start + k.at > store.time + 0.00001 && k !== current)];
+  };
+  const jump = (index) => { const key = keysAround()[index]; if (key) app.player.seek(c.start + key.at); };
+  previous.onclick = () => jump(0);
+  next.onclick = () => jump(1);
+  toggleKey.onclick = () => {
+    if (!canKey(c)) return;
+    const at = atPlayhead(c, channel);
+    edit(() => {
+      if (keyAt(c, channel, at)) removeKey(c, channel, at);
+      else putKey(c, channel, at, channelValue(c, channel, c.start + at));
+    });
+    app.player.requestRender();
+  };
+  const update = () => {
+    const at = canKey(c) && keyAt(c, channel, atPlayhead(c, channel));
+    const text = at ? 'Remove keyframe' : 'Add keyframe';
+    if (toggleKey.textContent !== text) toggleKey.textContent = text;
+    toggleKey.disabled = !canKey(c);
+    toggleKey.title = toggleKey.disabled ? 'Move the playhead onto an unlocked clip'
+      : `${text} at ${fmtTime(c.start + atPlayhead(c, channel), store.project.fps)}`;
+    const [before, after] = keysAround();
+    previous.disabled = !before;
+    next.disabled = !after;
+  };
+  keyframeUpdates.push(update);
+  update();
+  return h('div.row.keyframe-controls', h('label', 'Keyframes'), h('div.chips', previous, toggleKey, next));
+}
+
+function keyedSlider(c, channel, settings, read, write) {
+  const value = () => read(channelValue(c, channel, store.time));
+  const unavailable = () => trackById(c.trackId)?.locked || (clipKeys(c, channel).length && !canKey(c));
+  const control = slider({ ...settings, value: value(), ...live((v) => {
+    if (!unavailable()) write(atPlayhead(c, channel), v);
+  }) });
+  const inputs = [...control.querySelectorAll('input')];
+  let dragging = false, displayed;
+  // A focused range can still be updated on a later seek, but never mid-drag.
+  inputs[0].addEventListener('pointerdown', () => { dragging = true; });
+  inputs[0].addEventListener('change', () => { dragging = false; });
+  inputs[0].addEventListener('blur', () => { dragging = false; });
+  inputs[0].addEventListener('pointerup', () => { dragging = false; });
+  inputs[0].addEventListener('pointercancel', () => { dragging = false; });
+  const update = () => {
+    for (const input of inputs) input.disabled = !!unavailable();
+    if (dragging || document.activeElement === inputs[1]) { displayed = undefined; return; }
+    const next = value();
+    if (next !== displayed) { control.set(next); displayed = next; }
+  };
+  keyframeUpdates.push(update);
+  update();
+  return control;
+}
 
 // Scroll a section of the open tab into view and highlight it for a moment (menus open a feature this way).
 function focusSection(title) {
@@ -77,6 +153,7 @@ function render(full) {
   const f = document.activeElement;
   const typing = f && root.contains(f) && (f.tagName === 'TEXTAREA' || f.isContentEditable || (f.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'color', 'button'].includes(f.type)));
   if (!full && key === currentKey && typing) return;
+  keyframeUpdates = [];
   const prevKey = currentKey;
   currentKey = key;
   const scrollTop = bodyEl.scrollTop;
@@ -93,7 +170,12 @@ function render(full) {
   setCropMode(tab === 'crop' ? c.id : null);
   if (tab !== 'chroma' && full) cancelColorPick();
   const panel = { video: videoTab, crop: cropTab, chroma: chromaTab, color: colorTab, effects: effectsTab, anim: animTab, speed: speedTab, audio: audioTab, text: textTab, style: styleTab, adjust: adjustTab }[tab];
-  bodyEl.replaceChildren(...[].concat(panel(c)));
+  const missing = [...new Set([c.mediaId,c.params?.journal?.mediaId,...(c.params?.photos || []),c.anim?.matte?.mediaId])]
+    .map(mediaById).filter(m=>m?.missing);
+  bodyEl.replaceChildren(...missing.map(m => h('div.row.relink-inspector',
+    h('div.hint.grow',m.name + ' is missing'),
+    h('button.btn.small',{ onclick:() => openRelinkMedia(m.id) },'Relink…'))),
+    ...[].concat(panel(c)));
   // the same clip and tab keep their place; another clip or tab starts at the top
   bodyEl.scrollTop = key === prevKey && tab === shownTab ? scrollTop : 0;
   shownTab = tab;
@@ -113,7 +195,7 @@ function renderProject(n) {
       select({ label: 'Frame rate', value: String(p.fps), options: [['24', '24 fps'], ['25', '25 fps'], ['30', '30 fps'], ['50', '50 fps'], ['60', '60 fps']], onChange: (v) => edit(() => { p.fps = +v; }) }),
       colorRow({ label: 'Background', value: p.background, onStart: checkpoint, onInput: (v) => { p.background = v; changed('drag'); app.player.requestRender(); }, onChange: () => changed() }),
       h('div.hint', `${p.width} × ${p.height} · ${p.media.length} media files · ${p.clips.length} clips`)),
-    section('Getting started', h('div.hint', { html: 'Drag media, titles, transitions, effects and stickers from the left onto the timeline.<br><br>Put a clip on a track <b>above</b> another to layer it: use <b>Green Screen</b> to key out a background, or right-click it and choose <b>Picture in picture</b>.<br><br>Drop a transition between two clips on the same track. Double-click a clip to edit it here. Right-click a clip, or open the <b>Clip</b> menu, for everything you can do to it.<br><br>Record a voiceover or your screen, and make captions, from the <b>Tools</b> menu or the buttons above the timeline. Set up your colours and logo in <b>Brand</b>. <b>Help › What’s new</b> shows the newest features.' })),
+    section('Getting started', h('div.hint', { html: 'Drag media, titles, transitions, effects and stickers from the left onto the timeline.<br><br>Put a clip on a track <b>above</b> another to layer it: use <b>Green Screen</b> to key out a background, or right-click it and choose <b>Picture in picture</b>.<br><br>Drop a transition between two clips on the same track. Double-click a clip to edit it here. Right-click a clip, or open the <b>Clip</b> menu, for everything you can do to it.<br><br>Record a voiceover or your screen, and make captions, from the <b>Tools</b> menu or the buttons above the timeline. Set up your colors and logo in <b>Brand</b>. <b>Help › What’s new</b> shows the newest features.' })),
   );
 }
 
@@ -138,19 +220,29 @@ function renderTransition(c, side) {
 // ---------- video / transform ----------
 function videoTab(c) {
   const tf = c.transform;
+  const set = (values) => {
+    if (trackById(c.trackId)?.locked || (clipKeys(c, 'transform').length && !canKey(c))) return;
+    edit(() => setClipTransform(c, atPlayhead(c, 'transform'), values));
+  };
+  const control = (name, factor, settings) => keyedSlider(c, 'transform', settings,
+    (pose) => pose[name] * factor, (at, v) => setClipTransform(c, at, { [name]: v / factor }));
   const out = [
-    section('Transform', h('div.sec-actions', h('button.ibtn.sm', { title: 'Reset', onclick: () => edit(() => { c.transform = defaultTransform(); }) }, icon('reset', 14))),
-      slider({ label: 'Scale', min: 1, max: 400, value: Math.round(tf.scale * 100), unit: '%', reset: 100, ...live((v) => { tf.scale = v / 100; }) }),
-      slider({ label: 'Position X', min: -100, max: 100, step: 0.5, value: tf.x * 100, reset: 0, ...live((v) => { tf.x = v / 100; }) }),
-      slider({ label: 'Position Y', min: -100, max: 100, step: 0.5, value: tf.y * 100, reset: 0, ...live((v) => { tf.y = v / 100; }) }),
-      slider({ label: 'Rotate', min: -180, max: 180, value: tf.rotation, unit: '°', reset: 0, ...live((v) => { tf.rotation = v; }) }),
+    section('Transform', h('div.sec-actions', h('button.ibtn.sm', { title: 'Reset', onclick: () => {
+      if (clipKeys(c, 'transform').length) set(defaultTransform());
+      else if (!trackById(c.trackId)?.locked) edit(() => { c.transform = defaultTransform(); });
+    } }, icon('reset', 14))),
+      keyframeControls(c, 'transform'),
+      control('scale', 100, { label: 'Scale', min: 1, max: 400, unit: '%', reset: 100 }),
+      control('x', 100, { label: 'Position X', min: -100, max: 100, step: 0.5, reset: 0 }),
+      control('y', 100, { label: 'Position Y', min: -100, max: 100, step: 0.5, reset: 0 }),
+      control('rotation', 1, { label: 'Rotate', min: -180, max: 180, unit: '°', reset: 0 }),
       h('div.row', h('label', 'Flip'), h('div.chips',
         h('button.chip-btn', { class: `chip-btn${tf.flipH ? ' on' : ''}`, onclick: () => edit(() => { tf.flipH = !tf.flipH; }) }, 'Horizontal'),
         h('button.chip-btn', { class: `chip-btn${tf.flipV ? ' on' : ''}`, onclick: () => edit(() => { tf.flipV = !tf.flipV; }) }, 'Vertical'))),
       h('div.row', h('label', 'Quick place'), h('div.chips', [['Full', 1, 0, 0], ['PiP ↗', 0.35, 0.3, -0.28], ['PiP ↘', 0.35, 0.3, 0.28], ['PiP ↙', 0.35, -0.3, 0.28], ['PiP ↖', 0.35, -0.3, -0.28], ['Left half', 0.5, -0.25, 0], ['Right half', 0.5, 0.25, 0]].map(([n, s, x, y]) =>
-        h('button.chip-btn', { onclick: () => edit(() => Object.assign(tf, { scale: s, x, y })) }, n))))),
+        h('button.chip-btn', { onclick: () => set({ scale: s, x, y }) }, n))))),
     section('Compositing',
-      slider({ label: 'Opacity', min: 0, max: 100, value: Math.round(tf.opacity * 100), unit: '%', reset: 100, ...live((v) => { tf.opacity = v / 100; }) }),
+      control('opacity', 100, { label: 'Opacity', min: 0, max: 100, unit: '%', reset: 100 }),
       select({ label: 'Blend mode', value: c.blend || 'normal', options: BLEND_MODES.map((b) => [b, b[0].toUpperCase() + b.slice(1)]), onChange: (v) => edit(() => { c.blend = v; }) })),
   ];
   if (c.type === 'video' || c.type === 'image') out.push(shapeSection(c), zoomSection(c));
@@ -164,7 +256,7 @@ function shapeSection(c) {
     h('div.chips', [['rect', 'Rectangle'], ['rounded', 'Rounded'], ['circle', 'Circle']].map(([id, n]) =>
       h('button.chip-btn', { class: `chip-btn${(c.shape || 'rect') === id ? ' on' : ''}`, onclick: () => edit(() => { c.shape = id === 'rect' ? null : id; }) }, n))),
     slider({ label: 'Outline', min: 0, max: 24, step: 1, value: bd.width, unit: 'px', reset: 0, ...live((v) => { c.border = { ...(c.border || { color: '#ffffff' }), width: v }; }) }),
-    bd.width > 0 ? colorRow({ label: 'Outline colour', value: bd.color, onStart: checkpoint, onInput: (v) => { c.border = { ...c.border, color: v }; changed('drag'); app.player.requestRender(); }, onChange: () => changed() }) : null,
+    bd.width > 0 ? colorRow({ label: 'Outline color', value: bd.color, onStart: checkpoint, onInput: (v) => { c.border = { ...c.border, color: v }; changed('drag'); app.player.requestRender(); }, onChange: () => changed() }) : null,
     h('div.hint', 'Circle keeps the middle of the picture. Crop it to a square first for a perfect circle, like a webcam bubble.'));
 }
 
@@ -208,10 +300,8 @@ function cropTab(c) {
     const fit = Math.min(p.width / sw, p.height / sh);
     const s = (fill ? Math.max : Math.min)(p.width / (cw * fit), p.height / (ch * fit));
     const tf = c.transform;
-    tf.scale = s; tf.rotation = 0;
     const ux = ((cr.l + 1 - cr.r) / 2 - 0.5) * (tf.flipH ? -1 : 1), vy = ((cr.t + 1 - cr.b) / 2 - 0.5) * (tf.flipV ? -1 : 1);
-    tf.x = -(ux * sw * fit * s) / p.width;
-    tf.y = -(vy * sh * fit * s) / p.height;
+    setClipTransform(c, atPlayhead(c, 'transform'), { scale: s, rotation: 0, x: -(ux * sw * fit * s) / p.width, y: -(vy * sh * fit * s) / p.height });
   });
   return [
     section('Crop', h('div.sec-actions', h('button.ibtn.sm', { title: 'Reset crop', onclick: () => edit(() => { c.crop = { l: 0, t: 0, r: 0, b: 0 }; }) }, icon('reset', 14))),
@@ -232,8 +322,8 @@ function chromaTab(c) {
   const pick = (col) => edit(() => { ck.on = true; ck.color = col; });
   return [
     section('Chroma key',
-      toggle({ label: 'Remove background colour', value: ck.on, onChange: (v) => edit(() => { ck.on = v; }) }),
-      h('div.row', h('label', 'Key colour'), h('div.chips',
+      toggle({ label: 'Remove background color', value: ck.on, onChange: (v) => edit(() => { ck.on = v; }) }),
+      h('div.row', h('label', 'Key color'), h('div.chips',
         h('button.chip-btn', { class: `chip-btn${ck.color === '#00ff00' ? ' on' : ''}`, onclick: () => pick('#00ff00') }, 'Green screen'),
         h('button.chip-btn', { class: `chip-btn${ck.color === '#0047ff' ? ' on' : ''}`, onclick: () => pick('#0047ff') }, 'Blue screen'))),
       colorRow({ label: 'Custom', value: ck.color, onStart: checkpoint, onInput: (v) => { ck.color = v; ck.on = true; changed('drag'); app.player.requestRender(); }, onChange: () => changed() }),
@@ -265,7 +355,7 @@ function colorTab(c) {
       h('option', { value: '' }, '— Choose filter —'), FILTERS.map((f) => h('option', { value: f.id, selected: c.filter?.id === f.id }, `${f.cat} · ${f.name}`))))),
     section('Light', h('div.sec-actions', h('button.ibtn.sm', { title: 'Reset all', onclick: () => edit(() => { c.color = defaultColor(); }) }, icon('reset', 14))),
       S('exposure', 'Exposure'), S('brightness', 'Brightness'), S('contrast', 'Contrast'), S('highlights', 'Highlights'), S('shadows', 'Shadows')),
-    section('Colour', S('saturation', 'Saturation'), S('temperature', 'Temperature'), S('tint', 'Tint'), S('hue', 'Hue')),
+    section('Color', S('saturation', 'Saturation'), S('temperature', 'Temperature'), S('tint', 'Tint'), S('hue', 'Hue')),
     section('Detail', slider({ label: 'Vignette', min: 0, max: 100, value: col.vignette || 0, reset: 0, ...live((v) => { col.vignette = v; }) }),
       slider({ label: 'Sharpen', min: 0, max: 100, value: col.sharpen || 0, reset: 0, ...live((v) => { col.sharpen = v; }) })),
     section('Auto', h('div.row', h('button.btn.small', { onclick: () => edit(() => Object.assign(col, { contrast: 12, saturation: 15, vignette: 15, sharpen: 15 })) }, icon('wand', 14), 'Auto enhance'))),
@@ -335,19 +425,25 @@ function audioTab(c) {
     } catch (e) { toast(e.message, 'err'); } finally { prog.classList.add('hidden'); }
   };
   const normalize = async () => {
+    if (trackById(c.trackId)?.locked || (clipKeys(c, 'volume').length && !canKey(c))) return;
+    const at = atPlayhead(c, 'volume');
     const buf = await decodeFile(fx.denoisePath || playPath(m));
     if (!buf) { toast('Could not read this audio.', 'err'); return; }
+    if (clipById(c.id) !== c || trackById(c.trackId)?.locked) return;
     const g = normalizeGain(buf, c.in || 0, (c.in || 0) + c.duration * (c.speed || 1));
-    edit(() => { c.volume = clamp(Math.round(g * 100) / 100, 0, 4); });
-    toast(`Volume set to ${Math.round(g * 100)}% (peak −1 dB)`);
+    const gain = clamp(Math.round(g * 100) / 100, 0, 4);
+    edit(() => setClipVolume(c, at, gain));
+    toast(`Volume set to ${Math.round(gain * 100)}%`);
   };
   return [
     section('Volume',
       toggle({ label: 'Mute this clip', value: c.muted, onChange: (v) => edit(() => { c.muted = v; }) }),
-      slider({ label: 'Volume', min: 0, max: 400, value: Math.round((c.volume ?? 1) * 100), unit: '%', reset: 100, ...live((v) => { c.volume = v / 100; }) }),
+      keyframeControls(c, 'volume'),
+      keyedSlider(c, 'volume', { label: 'Volume', min: 0, max: 400, unit: '%', reset: 100 },
+        (v) => v * 100, (at, v) => setClipVolume(c, at, v / 100)),
       slider({ label: 'Fade in', min: 0, max: Math.min(10, c.duration), step: 0.1, value: c.fadeIn || 0, unit: 's', reset: 0, ...live((v) => { c.fadeIn = v; }) }),
       slider({ label: 'Fade out', min: 0, max: Math.min(10, c.duration), step: 0.1, value: c.fadeOut || 0, unit: 's', reset: 0, ...live((v) => { c.fadeOut = v; }) }),
-      h('div.row', h('button.btn.small', { onclick: normalize }, icon('volume', 14), 'Normalize loudness'), c.type === 'video' ? h('button.btn.small', { onclick: detachAudio }, icon('detach', 14), 'Detach audio') : null)),
+      h('div.row', h('button.btn.small', { title: 'Set gain toward a −1 dB source peak', onclick: normalize }, icon('volume', 14), 'Normalize peak'), c.type === 'video' ? h('button.btn.small', { onclick: detachAudio }, icon('detach', 14), 'Detach audio') : null)),
     section('Clip type',
       h('div.chips', ROLES.map(([id, name]) => h('button.chip-btn', { class: `chip-btn${roleOf(c) === id ? ' on' : ''}`, onclick: () => edit(() => { c.role = id; if (id === 'music' && !c.duck) c.duck = { on: true, amount: 12 }; }) }, name))),
       roleOf(c) === 'music'
@@ -448,27 +544,69 @@ function textTab(c) {
   });
   return [
     ...travelControls(c, live),
+    ...templatePhotoControls(c, live),
+    ...(c.template === ARROW_CALLOUT ? [arrowControls(c)] : []),
     section('Text', ...(forecast ? areas.slice(0, 2) : areas), h('div.hint',
       key === 'seq-stack' ? 'Separate labels and values with spaces. Enter one value per column in each series (up to six columns).' : labels?.some(label => label.includes('values')) ? 'Separate chart values with spaces.' : 'Press Enter for a new line.')),
     ...(forecast ? [forecastRows(p, areas)] : []),
     section('Layout',
-      h('div.hint', 'Each piece of this title (every line of text, bar and underline) has a dashed box in the preview. Drag a box to move just that piece; Shift-drag or drag the outer box to move the whole title.'),
+      h('div.hint', 'Select a dashed box in the preview. Drag a corner to resize, the round handle to rotate, or the box to move. Press Delete to remove the piece. Shift-drag moves the whole title.'),
+      restorePiecesButton(p),
+      Object.keys(p.pieceScales || {}).length ? h('button.btn.small', {
+        onclick: () => edit(() => { delete p.pieceScales; }),
+      }, icon('reset',14), 'Reset piece sizes') : null,
       h('div.row', h('button.btn.small', { disabled: !p.offsets || !Object.keys(p.offsets).length, onclick: () => edit(() => { p.offsets = {}; }) }, icon('reset', 14), 'Reset piece positions'))),
     section('Style',
       h('div.row', h('label', 'Font'), h('select.grow', { onchange: (e) => edit(() => { p.font = e.target.value || null; }) }, h('option', { value: '' }, `Template (${tpl?.font || 'default'})`), FONTS.map((f) => h('option', { value: f, selected: p.font === f, style: { fontFamily: f } }, f)))),
       slider({ label: 'Size', min: 20, max: 300, value: Math.round((p.size || 1) * 100), unit: '%', reset: 100, ...live((v) => { p.size = v / 100; }) }),
-      ...p.colors.map((col, i) => colorRow({ label: i === 0 ? 'Main colour' : i === 1 ? 'Accent' : `Colour ${i + 1}`, value: col, onStart: checkpoint, onInput: (v) => { p.colors[i] = v; changed('drag'); app.player.requestRender(); }, onChange: () => changed() })),
+      ...p.colors.map((col, i) => colorRow({ label: i === 0 ? 'Main color' : i === 1 ? 'Accent' : `Color ${i + 1}`, value: col, onStart: checkpoint, onInput: (v) => { p.colors[i] = v; changed('drag'); app.player.requestRender(); }, onChange: () => changed() })),
       h('div.row', h('label', 'Presets'), h('div.chips', [['#ffffff', '#ff4d6d'], ['#111111', '#ffd60a'], ['#ffffff', '#1fd1b9'], ['#fff6e5', '#c9a227'], ['#ffffff', '#3a86ff']].map((pair) =>
         h('button.chip-btn', { style: { background: `linear-gradient(90deg, ${pair[0]} 50%, ${pair[1]} 50%)`, width: '34px', height: '22px', padding: 0 }, onclick: () => edit(() => { p.colors = pair.concat(p.colors.slice(2)); }) }))))),
     section('Duration', slider({ label: 'Length', min: 0.5, max: tpl?.timer != null ? Math.max(3 * 3600 + 4, c.duration) : 60, step: 0.1, value: c.duration, unit: 's', ...live((v) => { c.duration = v; clampClip(c); }) })),
   ];
 }
 
+function arrowControls(c) {
+  const p = c.params;
+  const settings = { ...arrowDefaults, ...p.arrow };
+  const { width, height } = store.project;
+  const short = Math.min(width,height);
+  const { tail, tip } = arrowPoints(width,height,settings);
+  const dx = (tip[0]-tail[0])*width, dy = (tip[1]-tail[1])*height;
+  const angle = Math.atan2(dy,dx);
+  const length = Math.hypot(dx,dy);
+  const update = (key,value) => { p.arrow = { ...p.arrow, [key]: value }; };
+  const point = (r,a) => [tail[0]+Math.cos(a)*r/width,tail[1]+Math.sin(a)*r/height];
+  if (p.hiddenPieces?.[arrowPieceKey]) return section('Arrow', h('button.btn.small', {
+    onclick: () => edit(() => { delete p.hiddenPieces[arrowPieceKey]; }),
+  }, 'Restore arrow'));
+  return section('Arrow',
+    h('div.hint', 'Drag Tip to aim the arrow and Tail to set where it starts.'),
+    select({ label:'Shape', value:settings.style,
+      options:[['curved','Curved'], ['straight','Straight'], ['elbow','Elbow']],
+      onChange: style => edit(() => update('style',style)) }),
+    slider({ label:'Length', min:1, max:Math.max(250,Math.ceil(length/short*100)),
+      value:length/short*100, unit:'%', ...live(v => update('tip',point(short*v/100,angle))) }),
+    slider({ label:'Direction', min:-180, max:180, value:angle*180/Math.PI,
+      unit:'°', ...live(v => update('tip',point(length,v*Math.PI/180))) }),
+    settings.style === 'curved' ? slider({ label:'Bend', min:-100, max:100, value:settings.bend,
+      unit:'%', ...live(v => update('bend',v)) }) : null,
+    slider({ label:'Thickness', min:2, max:40, value:settings.width, ...live(v => update('width',v)) }),
+    slider({ label:'Arrowhead', min:8, max:120, value:settings.head, ...live(v => update('head',v)) }),
+    h('button.btn.small', { disabled: !p.arrow, onclick: () => edit(() => { delete p.arrow; }) }, 'Reset arrow'));
+}
+
+function restorePiecesButton(p) {
+  if (!Object.keys(p.hiddenPieces || {}).length) return null;
+  return h('button.btn.small', { onclick: () => edit(() => { delete p.hiddenPieces; }) },
+    icon('reset', 14), 'Restore removed pieces');
+}
+
 function styleTab(c) {
   const tpl = c.type === 'element' ? elementById(c.template) : backgroundById(c.template);
   const p = c.params;
   p.colors ||= [...(tpl?.colors || [])];
-  const rows = p.colors.map((col, i) => colorRow({ label: i === 0 ? 'Colour' : `Colour ${i + 1}`, value: col, onStart: checkpoint, onInput: (v) => { p.colors[i] = v; changed('drag'); app.player.requestRender(); }, onChange: () => changed() }));
+  const rows = p.colors.map((col, i) => colorRow({ label: i === 0 ? 'Color' : `Color ${i + 1}`, value: col, onStart: checkpoint, onInput: (v) => { p.colors[i] = v; changed('drag'); app.player.requestRender(); }, onChange: () => changed() }));
   const extra = [];
   if (tpl?.art) {
     extra.push(...artControls(tpl,p,live,c.duration));
@@ -509,7 +647,12 @@ function styleTab(c) {
     });
   }
   return [
-    section('Style', ...extra, ...rows, slider({ label: 'Size', min: 20, max: 300, value: Math.round((p.size || 1) * 100), unit: '%', reset: 100, ...live((v) => { p.size = v / 100; }) })),
+    ...templatePhotoControls(c, live),
+    ...(c.template.startsWith('bg-photo-') ? [section('Overlay', toggle({
+      label:'Shade for text', value:p.photoShade ?? !!c.sourcePackId,
+      onChange:value => edit(() => { p.photoShade = value; }),
+    }))] : []),
+    section('Style', ...extra, ...rows, restorePiecesButton(p), slider({ label: 'Size', min: 20, max: 300, value: Math.round((p.size || 1) * 100), unit: '%', reset: 100, ...live((v) => { p.size = v / 100; }) })),
     section('Duration', slider({ label: 'Length', min: 0.5, max: 120, step: 0.1, value: c.duration, unit: 's', ...live((v) => { c.duration = v; }) })),
   ];
 }

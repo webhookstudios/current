@@ -126,12 +126,17 @@ export function chapterCard(ctx,S) {
   const w=tall?W:W*.36, h=tall?H*.43:H, cx=w/2;
   const k=kin(S,.08,.59)*fo(S);
   growRect(ctx,0,0,w,h,k,'l',colors[1]);
-  growRect(ctx,w*.18,0,w*.64,h*.87,k,'d',colors[2]);
+  // Slide the ribbon, its tails, and the number along the same path.
+  // Keep the existing piece order so saved text and shape offsets still apply.
+  ctx.save();
+  ctx.translate(0, -h * (1 - k));
+  growRect(ctx,w*.18,0,w*.64,h*.87,1,'d',colors[2]);
   piece(ctx,{x:w*.18,y:h*.86,w:w*.64,h:h*.1},c=>{
-    c.fillStyle=colors[2]; c.globalAlpha=k;
+    c.fillStyle=colors[2];
     c.beginPath();c.moveTo(w*.18,h*.86);c.lineTo(w*.82,h*.86);c.lineTo(w*.82,h*.96);c.lineTo(cx,h*.86);c.lineTo(w*.18,h*.96);c.fill();
   });
   type(ctx,S,tx(S,0),cx,h*.46,Math.min(358,h/u*.58),colors[1],{font:'Anton',weight:400,maxWidth:w*.46/W,delay:.44});
+  ctx.restore();
   const x=tall?W*.09:w+W*.07,y=tall?H*.66:H*.47,maxWidth=(W-x-W*.07)/W;
   type(ctx,S,tx(S,1),x,y,120,colors[0],{align:'left',maxWidth,delay:.53});
   growRect(ctx,x,y+95*u,Math.min(330*u,W*.26),8*u,kin(S,.68,.51)*fo(S),'l',colors[2]);

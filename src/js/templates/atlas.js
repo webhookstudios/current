@@ -123,7 +123,7 @@ export function journal(ctx,S,travel) {
     }
     c.fillStyle=travel?'#c89458bc':'#fbc767df';
     c.rotate(-.12);c.fillRect(-w*.18,-h*.56,w*.36,h*.12);
-  });
+  }, 'image');
   const cx=tall?W*.5:W*.732,cy=tall?H*.691:H*.45,width=W*(tall?.8:.43);
   text(ctx,S,2,cx,cy-136*u,40,colors[1],width,{upper:true,spacing:.13});
   text(ctx,S,0,cx,cy,travel?144:180,colors[0],width,{font:travel?'Playfair Display':'Caveat',delay:.47});

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds dist/current_<version>_amd64.deb for Current - Rust (Ubuntu 24.04 and later).
+# Builds dist/current_<version>_amd64.deb for the Ubuntu version used to compile Current.
 #   /usr/lib/current/current          the program
 #   /usr/lib/current/resources/src    the editor page (the program finds it next to itself)
 #   /usr/bin/current                  launcher symlink
@@ -13,6 +13,11 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 VERSION="${CURRENT_DEB_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/rust/app/Cargo.toml" | head -1)}"
 BIN="$ROOT/rust/app/target/release/current"
 [ -x "$BIN" ] || (cd "$ROOT/rust/app" && cargo build --release)
+LIBC_VERSION="$(readelf --wide --version-info "$BIN" | sed -n 's/.*Name: GLIBC_\([0-9.]*\) .*/\1/p' | sort -V | tail -n 1)"
+if [ -z "$LIBC_VERSION" ]; then
+    echo 'Could not determine the minimum glibc version from the Current binary.' >&2
+    exit 1
+fi
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
@@ -33,7 +38,7 @@ chmod 644 "$STAGE/usr/share/applications/$APP_ID.desktop"
 cat > "$STAGE/usr/share/doc/current/copyright" <<EOT
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Current
-Source: https://github.com/webhookstudios/current-rust
+Source: https://github.com/webhookstudios/current
 
 Files: *
 Copyright: $(date +%Y) webhookstudios
@@ -50,7 +55,7 @@ Copyright: 2023 The Young Serif Project Authors; 2015 The Public Sans Project Au
 License: OFL-1.1
  The full license texts are in the same folder.
 
-Files: usr/lib/current/resources/src/img/scenes/*.jpg usr/lib/current/resources/src/img/previews/*.jpg
+Files: usr/lib/current/resources/src/img/scenes/*.jpg usr/lib/current/resources/src/img/scenes/expanded/*.jpg usr/lib/current/resources/src/img/previews/*.jpg
 License: CC0-1.0
  The source pages are listed in SOURCES.md in each folder.
  https://creativecommons.org/publicdomain/zero/1.0/
@@ -87,21 +92,21 @@ Version: $VERSION
 Architecture: amd64
 Maintainer: webhookstudios <354619278+webhookstudios@users.noreply.github.com>
 Installed-Size: $(du -sk "$STAGE/usr" | cut -f1)
-Depends: libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0, libsoup-3.0-0, ffmpeg, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav
+Depends: libc6 (>= $LIBC_VERSION), libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0, libsoup-3.0-0, ffmpeg, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav
 Recommends: whisper.cpp, xdg-desktop-portal-gnome, gnome-keyring | kwalletd6
 Suggests: ollama
 Replaces: splice (<< 2~)
 Breaks: splice (<< 2~)
 Section: video
 Priority: optional
-Homepage: https://github.com/webhookstudios/current-rust
+Homepage: https://github.com/webhookstudios/current
 Description: Template-rich video editor
  Current is a video editor with a library of built-in templates: animated
- titles and lower thirds, transitions, video effects, colour filters,
+ titles and lower thirds, transitions, video effects, color filters,
  stickers, backgrounds, sound effects and music. It layers clips on
  multiple tracks with chroma key (green and blue screen), picture in
  picture and blend modes, and cleans up audio with noise removal, voice
- presets, equalizer, fades and normalisation. Export uses ffmpeg
+ presets, equalizer, fades and normalization. Export uses ffmpeg
  (MP4, MOV, WebM, MP3). An optional Assistant edits for you, with Claude
  or with a model on your own computer.
 EOT

@@ -1,3 +1,6 @@
+import { STARTER_COVERS } from './starter-covers.js';
+import { SOCIAL_PLAYFUL_TITLES } from './social-playful.js';
+import { ARROW_CALLOUT, drawCalloutArrow } from './callout-arrow.js';
 import { motionLabel } from './type-motion.js';
 import {route,stamp,journal} from './atlas.js';
 import {hearts,loading,glitch,versus,forecast,chapterCard,logoMark} from './broadcast.js';
@@ -437,20 +440,10 @@ def('Social', 'social-notify', 'Notification', { texts: ['New message', 'Hey! Ar
 });
 
 // ===================== Callouts =====================
-def('Callouts', 'call-arrow', 'Arrow Label', { texts: ['Look here!'], colors: ['#ffffff', '#ffd60a'], font: 'Permanent Marker' }, (ctx, S) => {
+def('Callouts', ARROW_CALLOUT, 'Arrow Label', { texts: ['Look here!'], colors: ['#ffffff', '#ffd60a'], font: 'Permanent Marker' }, (ctx, S) => {
   const x = S.W * 0.62, y = S.H * 0.3;
-  const k = inout(S, 0, 0.7, 0.4, ease.outCubic);
-  ctx.strokeStyle = col(S, 1); ctx.lineWidth = 10 * S.u; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const p0 = [x, y + 40 * S.u], p1 = [x - 140 * S.u, y + 50 * S.u], p2 = [x - 200 * S.u, y + 200 * S.u];
-  if (k > 0) {
-    ctx.beginPath(); ctx.moveTo(p0[0], p0[1]);
-    const N = 30;
-    let last = p0;
-    for (let i = 1; i <= N * k; i++) { const t = i / N; const px = (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0]; const py = (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]; ctx.lineTo(px, py); last = [px, py]; }
-    ctx.stroke();
-    if (k > 0.95) { ctx.beginPath(); ctx.moveTo(last[0] - 34 * S.u, last[1] - 30 * S.u); ctx.lineTo(last[0], last[1]); ctx.lineTo(last[0] + 30 * S.u, last[1] - 34 * S.u); ctx.stroke(); }
-  }
   animText(ctx, S, tx(S, 0), x + 20 * S.u, y, { font: 'Permanent Marker', weight: 400, size: 70, color: col(S, 0), align: 'left', anim: 'pop', delay: 0.4, stroke: { color: '#000', width: 5 } });
+  drawCalloutArrow(ctx, S, col(S, 1));
 });
 def('Callouts', 'call-circle', 'Circle Highlight', { texts: ['Important'], colors: ['#ffffff', '#ff4d6d'], font: 'Caveat' }, (ctx, S) => {
   const cx = S.W / 2, cy = S.H / 2;
@@ -1436,6 +1429,8 @@ TT.push({
   id: 'kinetic-bold', name: 'Kinetic Bold', cat: 'Sequences', seq: true, dur: 4,
   texts: ['MAKE', 'IT', 'HAPPEN'], font: 'Anton',
   colors: ['#fff5d9', '#ff613c', '#e0fc51', '#15151a'], draw: kineticBold,
+  // All three words rest after the rise and before the exit.
+  held: (t, d) => t >= 1.28 * Math.min(1,d/2.2) && t < d - .43 * Math.min(1,d/2.2),
 });
 // Saved clips resolve against TT, including the four discontinued designs.
 // Library consumers (including Favorites and the assistant) see only current titles.
@@ -1465,7 +1460,13 @@ for(const [id,name,texts,colors,draw] of [
   ['logo-shutter','Logo Reveal · Shutter',['AB','Atelier Blue'],['#fff6dc','#ad3527'],(c,S)=>logoMark(c,S,'shutter')],
 ]) TT.push({id,name,texts,colors,draw,seq:true,cat:'Sequences',dur:5,font:'Inter'});
 
-const retired = new Set(['open-gradient', 'open-chrome', 'fun-rainbow', 'basic-wave']);
+TT.push(...SOCIAL_PLAYFUL_TITLES, ...STARTER_COVERS);
+
+const retired = new Set(['open-gradient', 'open-chrome', 'fun-rainbow', 'basic-wave', 'pro-number']);
 export const TITLES = TT.filter(t => !retired.has(t.id));
-export const TITLE_CATS = [...new Set([...TITLES.filter(t => !t.seq).map(t => t.cat), ...COLLECTION_TITLES.map(t => t.role)])];
+export const titleCategory = cat => ({ Basic:'Essential', Fun:'Playful' }[cat] ?? cat);
+export const TITLE_CATS = [...new Set([
+  ...TITLES.filter(t => !t.seq).map(t => titleCategory(t.cat)),
+  ...COLLECTION_TITLES.map(t => titleCategory(t.role)),
+])];
 export const titleById = (id) => TT.find((t) => t.id === id);

@@ -139,14 +139,15 @@
     for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
   });
 
-  // closing with unsaved changes asks first, as Current does
+  let closing = false;
   listen('app:close-requested', async () => {
-    const dirty = window.__currentDirty ? window.__currentDirty() : false;
-    if (dirty) {
-      const r = await invoke('dialog_message', { opts: { type: 'question', buttons: ['Discard changes', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Close without saving?', detail: 'Your project has unsaved changes.' } });
-      if (r !== 0) return;
+    if (closing) return;
+    closing = true;
+    try {
+      if (!window.__currentBeforeClose || await window.__currentBeforeClose()) await invoke('close_now');
+    } finally {
+      closing = false;
     }
-    invoke('close_now');
   });
 
   let assistCall = null, assistEv = null; // one listener each, as preload.js keeps
@@ -174,6 +175,7 @@
     // stage 2: dialogs, files, brand kits, recent projects, app, window
     importMedia: call('dialog_import_media'),
     openProjectDialog: call('dialog_open_project'),
+    relinkMediaDialog: call('dialog_relink_media', ['kind', 'name']),
     saveProjectDialog: call('dialog_save_project', ['suggested']),
     exportPathDialog: call('dialog_export_path', ['suggested', 'ext']),
     message: call('dialog_message', ['opts']),
@@ -189,11 +191,16 @@
     cachePath: call('fs_cache_path', ['name']),
     saveVoiceover: (data) => post('voiceover-save', data),
     showItem: call('shell_show_item', ['p']),
+    openExportedFile: call('shell_open_export', ['p']),
     openExternal: call('shell_open_external', ['url']),
     info: call('app_info'),
     setTitle: call('win_set_title', ['t']),
     minimize: call('win_minimize'),
     restoreWindow: call('win_restore'),
+    recoveryWrite: call('recovery_write', ['id', 'draft']),
+    recoveryRead: call('recovery_read', ['id']),
+    recoveryRemove: call('recovery_remove', ['id']),
+    recoveryList: call('recovery_list'),
     recentList: call('recent_list'),
     recentAdd: call('recent_add', ['entry']),
     recentRemove: call('recent_remove', ['p']),
@@ -213,6 +220,7 @@
     // stage 3: export, proxies, recording clean-up (bundled ffmpeg)
     gstCheck: call('gst_check'),
     proxy: call('media_proxy', ['src']),
+    waveform: call('media_waveform', ['src']),
     exportStart: async (opts) => {
       const o = { ...opts };
       if (o.audioWav) { o.audioPath = await post('export-audio', o.audioWav); delete o.audioWav; }
@@ -222,6 +230,10 @@
       const r = await fetch(SCHEME + '/__native/decode-frame', { method: 'POST', body: JSON.stringify(opts) });
       if (!r.ok) throw new Error(await r.text());
       return new ImageData(new Uint8ClampedArray(await r.arrayBuffer()), opts.width, opts.height);
+    },
+    decodeTimedAudio: async (path) => {
+      const r = await fetch(SCHEME + '/__native/decode-timed-audio', { method: 'POST', body: JSON.stringify(path) });
+      return r.ok ? r.arrayBuffer() : null;
     },
     gpuGrade: async (rgba, grade) => {
       const q = new URLSearchParams(Object.entries(grade).map(([k, v]) => [k, String(v)]));

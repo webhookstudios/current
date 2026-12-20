@@ -2,10 +2,10 @@
 // and the timeline use the same pack ID. Scene overlays stay on separate tracks.
 const starters = [
   {
-    id: 'vlog', name: 'Vlog', music: 'm-acoustic', style: 'postcard',
-    desc: 'A handwritten day journal with a location, a caption and a closing note.',
-    cover: ['#f6e9d1', 'open-postcard', ['Sunday market', 'LISBON   /   DAY 12'], ['#a43b27','#3a3631']],
-    end: ['See you Sunday', 'NEW FILMS EVERY WEEK'],
+    id: 'vlog', name: 'Weekend Journal', music: 'm-acoustic', style: 'postcard',
+    desc: 'A photo-led vlog with a location title, a caption and a matching sign-off.',
+    cover: ['#f6eddf', 'starter-cover-weekend', ['Sunday\nmarket', 'A morning around town', 'WEEKEND JOURNAL']],
+    close: ['Until next\nweekend', 'Thanks for coming along', 'WEEKEND JOURNAL'],
     scenes: [['Market entrance', 6, ['lt-postcard', ['Alfama', 'LISBON']]], ['Market stall', 8, ['sub-postcard', ['We got there just before noon.']]], ['Walk home', 6]],
   },
   {
@@ -16,10 +16,10 @@ const starters = [
     scenes: [['City', 4, ['lt-baseline', ['Lisbon', '38.72° N   9.14° W']]], ['Cliffs', 4, ['lt-baseline', ['Sagres', '37.01° N   8.94° W']]], ['Coast', 4, ['lt-baseline', ['Lagos', '37.10° N   8.67° W']]], ['Sunset', 4]],
   },
   {
-    id: 'promo', name: 'Product Promo', music: 'm-edm', style: 'briefing',
-    desc: 'A product launch with a split cover, two feature callouts and a store link.',
-    cover: ['#f5f6fa', 'pro-panel', ['Studio One', 'Wireless headphones', '01']],
-    end: ['Listen for yourself', 'STUDIO.EXAMPLE'],
+    id: 'promo', name: 'Product Launch', music: 'm-funk', style: 'briefing',
+    desc: 'A clean product showcase with a hero photo, feature callouts and an offer card.',
+    cover: ['#171d23', 'starter-cover-launch', ['Studio\nHeadphones', 'Wireless listening', 'PRODUCT LAUNCH']],
+    close: ['Hear the\ndifference', 'Available now', 'PRODUCT LAUNCH'],
     scenes: [['Product hero shot', 5], ['Headband', 4, ['callout-briefing', ['Aluminum frame', '01   /   BUILD']]], ['Ear cup', 4, ['callout-briefing', ['Memory foam', '02   /   FIT']]], ['Offer', 4, ['lt-briefing', ['30% off', 'Through Sunday']]]],
   },
   {
@@ -38,17 +38,17 @@ const starters = [
     scenes: [['Guest introduction', 4, ['lt-baseline', ['Nina Cole', 'Sound designer']]], ['Speaker camera', 12, ['sub-karaoke', ['It started with a single sound.']]]],
   },
   {
-    id: 'reel', name: 'Vertical Clip', aspect: '9:16', music: 'm-funk', style: 'folio',
-    desc: 'A vertical process reel with a bold headline, split cuts and a follow prompt.',
-    cover: ['#21241f', 'open-folio', ['IN THE MAKING', 'STUDIO VISIT   /   03']],
-    end: ['FOLLOW ALONG', 'MORE STUDIO VISITS'],
+    id: 'reel', name: 'Process Reel', aspect: '9:16', music: 'm-funk', style: 'folio',
+    desc: 'A vertical behind-the-scenes reel with a bold cover, timed captions and a follow prompt.',
+    cover: ['#221b19', 'starter-cover-reel', ['FROM INK\nTO PRINT', 'A look inside the studio', 'IN THE MAKING']],
+    close: ['FOLLOW\nALONG', 'More studio visits', 'IN THE MAKING'],
     scenes: [['Hook shot', 3, ['sub-folio', ['From sketch to print']]], ['Sketch', 3], ['Process', 3, ['sub-folio', ['One color at a time']]], ['Final print', 3]],
   },
   {
-    id: 'birthday', name: 'Birthday Celebration', music: 'm-kids', style: 'postcard',
-    desc: 'An illustrated birthday invitation, three photo moments and a thank-you note.',
-    cover: ['#532539', 'studio-candles', ['Happy birthday, Mia', 'JULY 18   /   2026']],
-    end: ['Thank you', 'FOR CELEBRATING WITH US'],
+    id: 'birthday', name: 'Birthday Photo Album', music: 'm-kids', style: 'postcard',
+    desc: 'A photo album with an invitation-style cover, three picture moments and a thank-you card.',
+    cover: ['#fff1f3', 'starter-cover-birthday', ['Happy\nbirthday, Mia!', 'July 18, 2026', 'BIRTHDAY ALBUM']],
+    close: ['Thank\nyou!', 'For celebrating with us', 'BIRTHDAY ALBUM'],
     scenes: [['Photo 1', 4, ['lt-postcard', ['The first year', '2016']]], ['Photo 2', 4], ['Photo 3', 4, ['open-postcard', ['Ten today!', 'JULY 18']]]],
   },
   {
@@ -75,35 +75,36 @@ const starters = [
   },
   {
     id: 'travel-highlights', name: 'Travel Highlights', music: 'm-epic', style: 'meridian',
-    desc: 'A short Iceland film with location titles and a closing film credit.',
+    desc: 'A cinematic travel reel with location titles, quick cuts and a closing film credit.',
     cover: ['#10202a', 'studio-ridge', ['Northbound', 'ICELAND   /   64° N']],
     end: ['Northbound', 'A FILM BY NOA LANE'],
     scenes: [['Arrival shot', 3, ['lt-meridian', ['Reykjavík', '64.14° N   21.94° W']]], ['Adventure clip', 3], ['Drone shot', 3], ['Night clip', 3, ['lt-meridian', ['Vík', 'SOUTH COAST']]], ['Final view', 4]],
   },
   {
-    id: 'recap', name: 'Year in Review', music: 'm-epic', style: 'baseline',
-    desc: 'An annual retrospective with four seasonal chapter titles.',
-    cover: ['#18181b', 'pro-number', ['26', 'Year in Review', 'Four seasons of 2026']],
-    end: ['See you in 2027', 'YEAR IN REVIEW'],
+    id: 'recap', name: 'Yearbook', music: 'm-epic', style: 'baseline',
+    desc: 'An annual recap with an editable photo strip and four seasonal chapter cards.',
+    cover: ['#1b2630', 'starter-cover-yearbook', ['2026', 'Four seasons in pictures', 'YEAR IN REVIEW']],
+    close: ['2027', 'See you next year', 'UNTIL NEXT TIME'],
     scenes: ['Winter','Spring','Summer','Autumn'].map((text,i) =>
       [text + ' highlight', 4, ['chapter-baseline', [text, '2026   /   0' + (i+1)]]]),
   },
 ];
 
-export const PROJECT_TEMPLATES = starters.map(({ cover, end, style, scenes, ...project }) => {
+export const PROJECT_TEMPLATES = starters.map(({ cover, end, close, style, scenes, ...project }) => {
   const intro = 'intro-starter-' + project.id;
   return { aspect: '16:9', ...project, intro, preview: intro, outro: 'outro-starter-' + project.id,
     scenes: scenes.map(([label, dur, overlay]) => [label, dur, 'bg-charcoal', 'tr-' + style, overlay || null]) };
 });
 
-export const STARTER_PACKS = starters.flatMap(({ id, name, cover, end, style }) => {
+export const STARTER_PACKS = starters.flatMap(({ id, name, cover, end, close, style }) => {
   const [bg, title, texts, colors] = cover;
   return [
     ['Intros', 'intro-starter-' + id, name + ' Intro', 4, [
       ['background', 'bg-white', { colors: [bg] }], ['title', title, { texts, colors }],
     ]],
     ['Outros', 'outro-starter-' + id, name + ' Outro', 4, [
-      ['background', 'bg-black'], ['title', 'outro-' + style, { texts: end }],
+      ...(close ? [['background', 'bg-white', { colors: [bg] }], ['title', title, { texts: close, colors }]]
+        : [['background', 'bg-black'], ['title', 'outro-' + style, { texts: end }]]),
     ]],
   ];
 });

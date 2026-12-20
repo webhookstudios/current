@@ -1,5 +1,6 @@
 // What is visible/audible at time t: per-track states including transitions.
 import { clamp, ease } from '../util.js';
+import { volumeAt } from './keyframes.js';
 
 const ADJ = 0.01;
 
@@ -60,15 +61,31 @@ export function sourceTime(c, t, mediaDur) {
   return clamp(st, 0, Math.max(0, (mediaDur || Infinity) - 0.04));
 }
 
+// Native decoding can read the final picture right up to the end of the media.
+// Freeze-frame clips request the same picture at an ordinary decoder frame rate.
+export function videoFrameSample(c, t, mediaDuration, fps) {
+  const speed = c.speed ?? 1;
+  const held = speed < 0.001;
+  const rate = held ? fps : fps / speed;
+  const position = (c.in || 0) + (held ? 0 : (t - c.start) * speed);
+  const time = clamp(position, 0, Math.max(0, (mediaDuration || Infinity) - 0.000001));
+  return { time, rate, index: Math.floor(time * rate + 0.5 + 0.0000001) };
+}
+
 export const localTime = (c, t) => clamp(t - c.start, 0, c.duration);
 
-// Clip loudness at t from volume and fades (0..n).
+export function clipFades(c) {
+  return [clamp(c.fadeIn || 0, 0, c.duration), clamp(c.fadeOut || 0, 0, c.duration)];
+}
+
+// Clip gain at t, including the product of any overlapping fades.
 export function clipGain(c, t) {
   if (c.muted) return 0;
-  let g = c.volume ?? 1;
+  let g = volumeAt(c, t);
   const lt = t - c.start;
-  if (c.fadeIn > 0 && lt < c.fadeIn) g *= clamp(lt / c.fadeIn);
-  if (c.fadeOut > 0 && lt > c.duration - c.fadeOut) g *= clamp((c.duration - lt) / c.fadeOut);
+  const [fadeIn, fadeOut] = clipFades(c);
+  if (fadeIn) g *= clamp(lt / fadeIn);
+  if (fadeOut) g *= clamp((c.duration - lt) / fadeOut);
   return g;
 }
 

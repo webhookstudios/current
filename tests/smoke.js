@@ -30,7 +30,7 @@ try {
   // library sizes the app promises
   const { PACKS } = await import(base + 'templates/packs.js');
   const { AUDIO_LIBRARY } = await import(base + 'templates/audiolib.js');
-  const want = { titles: [TITLES.filter((t) => !t.seq).length, 177], transitions: [TRANSITIONS.length, 91], effects: [EFFECTS.length, 65], filters: [FILTERS.length, 50], stickers: [ELEMENTS.length, 108],
+  const want = { titles: [TITLES.filter((t) => !t.seq).length, 177], transitions: [TRANSITIONS.length, 113], effects: [EFFECTS.length, 65], filters: [FILTERS.length, 50], stickers: [ELEMENTS.length, 108],
     music: [AUDIO_LIBRARY.filter((a) => a.cat === 'Music').length, 50], sfx: [AUDIO_LIBRARY.filter((a) => a.cat === 'Sound Effects').length, 30],
     intros: [PACKS.filter((p) => p.cat === 'Intros').length, 58], outros: [PACKS.filter((p) => p.cat === 'Outros').length, 63], education: [PACKS.filter((p) => p.cat === 'Education').length, 43], professional: [PACKS.filter((p) => p.cat === 'Professional').length, 40],
     ...Object.fromEntries(['News', 'Gaming', 'Travel'].map((c) => [c.toLowerCase(), [PACKS.filter((p) => p.cat === c).length, c === 'Gaming' ? 46 : 40]])),

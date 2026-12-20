@@ -292,7 +292,7 @@ async function record(mic, { start, countdown, muteProject, prefs }) {
   function cancel() {
     if (phase !== 'count') return;
     teardown();
-    toast('Recording cancelled. Nothing was added.');
+    toast('Recording canceled. Nothing was added.');
   }
 
   function begin() {

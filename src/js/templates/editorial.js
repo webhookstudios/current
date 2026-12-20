@@ -13,14 +13,14 @@ function label(ctx, S, text, x, y, size, color, options = {}) {
   });
 }
 
-function photo(ctx, S, id, x, y, w, h, delay = 0) {
+function photo(ctx, S, id, x, y, w, h, delay = 0, slot = 0) {
   piece(ctx, { x, y, w, h }, c => {
     const k = kin(S, delay, .6)*fo(S);
     c.beginPath();
     c.rect(x, y, w*k, h);
     c.clip();
-    drawScenePhoto(c, id, x, y, w, h, 1.08 - .06*S.t/S.d);
-  });
+    drawScenePhoto(c, id, x, y, w, h, 1.08 - .06*S.t/S.d,S.photos?.[slot], S.params?.photoCrops?.[slot]);
+  }, 'image');
 }
 
 function graphPaper(ctx, S) {
@@ -226,7 +226,7 @@ function endCards(ctx, S) {
     const progress = kin(S, .3+i*.15, .38)*fo(S);
     growRect(ctx, x, y, w, h, progress, 'l', S.colors[3]);
     const pair = tx(S,3) ? ['highway','dusk'] : ['venice','shore'];
-    photo(ctx, S, pair[i], x, y, w, h, .35+i*.15);
+    photo(ctx, S, pair[i], x, y, w, h, .35+i*.15,i);
     growRect(ctx, x, y, w, 5*u, progress, 'l', S.colors[1]);
     animText(ctx, S, tx(S, i+1), x, y+h+36*u, { font: 'Inter', weight: 650, size: 42, align: 'left',
       maxWidth: w/S.W, color: S.colors[0], anim: 'fade', delay: .58+i*.15 });

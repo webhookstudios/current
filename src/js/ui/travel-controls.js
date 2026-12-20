@@ -15,7 +15,24 @@ const cities = {
   'San Francisco':[-122.42,37.77], Seattle:[-122.33,47.61], Seoul:[126.98,37.57],
   Singapore:[103.82,1.35], Sydney:[151.21,-33.87], Tokyo:[139.69,35.68], Toronto:[-79.38,43.65],
   Venice:[12.32,45.44], Vienna:[16.37,48.2],
+  Accra:[-.2,5.55], 'Addis Ababa':[38.76,9.03], Algiers:[3.05,36.75], Athens:[23.73,37.98],
+  Auckland:[174.76,-36.85], Austin:[-97.74,30.27], Beijing:[116.4,39.9], Bogotá:[-74.07,4.71],
+  Boston:[-71.06,42.36], Brisbane:[153.03,-27.47], Budapest:[19.04,47.5], Calgary:[-114.07,51.05],
+  Casablanca:[-7.59,33.57], Colombo:[79.86,6.93], Copenhagen:[12.57,55.68], Dakar:[-17.45,14.69],
+  Dallas:[-96.8,32.78], Dhaka:[90.41,23.81], Dublin:[-6.26,53.35], Edinburgh:[-3.19,55.95],
+  Florence:[11.26,43.77], Geneva:[6.14,46.2], Helsinki:[24.94,60.17], 'Hong Kong':[114.17,22.32],
+  Houston:[-95.37,29.76], Jakarta:[106.85,-6.21], Johannesburg:[28.05,-26.2], Kathmandu:[85.32,27.72],
+  Kingston:[-76.79,18], 'Kuala Lumpur':[101.69,3.14], Kyoto:[135.77,35.01], Lagos:[3.38,6.52],
+  Lima:[-77.04,-12.05], Manila:[120.98,14.6], Marrakesh:[-8,31.63], Melbourne:[144.96,-37.81],
+  Miami:[-80.19,25.76], Milan:[9.19,45.46], Montréal:[-73.57,45.5], Mumbai:[72.88,19.08],
+  Muscat:[58.41,23.59], Naples:[14.27,40.85], Osaka:[135.5,34.69], Oslo:[10.75,59.91],
+  Perth:[115.86,-31.95], Philadelphia:[-75.17,39.95], Phoenix:[-112.07,33.45], Porto:[-8.61,41.15],
+  Quito:[-78.47,-.18], Reykjavík:[-21.94,64.15], Riyadh:[46.72,24.69], 'San Diego':[-117.16,32.72],
+  Santiago:[-70.67,-33.45], 'São Paulo':[-46.63,-23.55], Shanghai:[121.47,31.23],
+  Stockholm:[18.07,59.33], Taipei:[121.56,25.04], Tallinn:[24.75,59.44], Tunis:[10.18,36.8],
+  Vancouver:[-123.12,49.28], Warsaw:[21.01,52.23], Wellington:[174.78,-41.29], Zurich:[8.54,47.37],
 };
+const cityNames = Object.keys(cities).sort((a,b) => a.localeCompare(b));
 const selected = new WeakMap();
 const cityAt = point => Object.keys(cities).find(name => cities[name].every((v,i) => v === point[i]));
 const button = (name, onclick, disabled = false) => h('button.btn.small', { onclick, disabled }, name);
@@ -24,19 +41,19 @@ function routeControls(c) {
   const p = c.params, fold = c.template.includes('map-fold');
   const points = stopsFor(p, fold, c.template.endsWith('-end-motion'));
   const last = points.length - 1, index = Math.min(selected.get(c) || 0, last);
-  const point = points[index];
   const update = fn => {
     edit(fn);
     store.emit('inspect','text');
     app.player.requestRender();
   };
-  const move = coords => update(() => {
-    p.route = points.map((pair,i) => i === index ? [...coords] : pair);
-    if (!fold && (index === 0 || index === last)) {
-      const field = index === 0 ? 1 : 2;
+  const move = (stop, coords) => update(() => {
+    selected.set(c,stop);
+    p.route = points.map((pair,i) => i === stop ? [...coords] : pair);
+    if (!fold && (stop === 0 || stop === last)) {
+      const field = stop === 0 ? 1 : 2;
       const name = cityAt(coords);
       if (name) p.texts[field] = name;
-      else if (p.texts[field] === cityAt(point)) p.texts[field] = field === 1 ? 'Departure' : 'Arrival';
+      else if (p.texts[field] === cityAt(points[stop])) p.texts[field] = field === 1 ? 'Departure' : 'Arrival';
     }
   });
   const stops = select({
@@ -64,21 +81,31 @@ function routeControls(c) {
   }
   map.onclick = e => {
     const rect = map.getBoundingClientRect();
-    move([+(360*(e.clientX-rect.left)/rect.width-180).toFixed(3), +(90-180*(e.clientY-rect.top)/rect.height).toFixed(3)]);
+    move(index,[+(360*(e.clientX-rect.left)/rect.width-180).toFixed(3), +(90-180*(e.clientY-rect.top)/rect.height).toFixed(3)]);
   };
-  const city = select({ options:[['','Custom location'], ...Object.keys(cities).map(name => [name,name])],
-    value:cityAt(point) || '', onChange:name => { if (name) move(cities[name]); } });
-  city.setAttribute('aria-label','City');
-  const coordinate = (label, axis, limit) => h('div.row', h('label',label), h('input.grow',{
-    'aria-label':label, type:'number', step:'any', min:-limit, max:limit, value:point[axis],
-    onchange:e => {
-      const input = e.target;
-      if (!input.value || !input.validity.valid) { input.value=point[axis]; toast('Enter a value from −'+limit+' to '+limit+'.','err'); return; }
-      const pair=[...point]; pair[axis]=Number(input.value); move(pair);
-    }
-  }));
-  return section('Route', h('div.row',stops), map, h('div.hint','Choose a stop, then click the map or set its location below.'),
-    h('div.row',city), coordinate('Latitude',1,90), coordinate('Longitude',0,180),
+  const locationFields = (stop, label = '') => {
+    const point = points[stop];
+    const city = select({
+      options: [['','Manual coordinates'], ...cityNames.map(name => [name,name])],
+      value: cityAt(point) || '', onChange: name => { if (name) move(stop,cities[name]); },
+    });
+    city.setAttribute('aria-label',label ? label + ' city' : 'City');
+    const coordinate = (axisName, axis, limit) => h('div.row', h('label',axisName), h('input.grow',{
+      'aria-label':label ? label + ' ' + axisName.toLowerCase() : axisName,
+      type:'number', step:'any', min:-limit, max:limit, value:point[axis],
+      onchange:e => {
+        const input = e.target;
+        if (!input.value || !input.validity.valid) { input.value=point[axis]; toast('Enter a value from −'+limit+' to '+limit+'.','err'); return; }
+        const pair=[...point]; pair[axis]=Number(input.value); move(stop,pair);
+      },
+    }));
+    return h('fieldset.route-location', h('legend',label || 'Selected stop'),
+      h('div.row',city), coordinate('Latitude',1,90), coordinate('Longitude',0,180));
+  };
+  return section('Route', h('div.row',stops), map,
+    h('div.hint','Set From and To below. To edit a stop on the map, select it and click the new location.'),
+    locationFields(0,'From'), locationFields(last,'To'),
+    index>0 && index<last ? locationFields(index) : null,
     h('div.row',button('Add stop',()=>update(()=>{
       const i = Math.min(index,last-1), [a,b] = points[i], [x,y] = points[i+1];
       const lon = a + ((x-a+540)%360-180)/2;

@@ -4,7 +4,7 @@
 // Analyses are kept in the cache, keyed by the file, so each file is only analysed once.
 import { fileUrl, clamp, uid } from '../util.js';
 import { store, mediaById } from '../state.js';
-import { playPath, images, loadPeaks, peaks } from '../engine/media.js';
+import { playPath, images, loadPeaks } from '../engine/media.js';
 import { findPauses } from '../ui/silence.js';
 
 const ANALYSIS_VERSION = 2;
@@ -271,9 +271,7 @@ async function videoAnalysis(m, onProgress) {
 
 // The waveform (50 peaks a second), waiting for one that is already being read.
 export async function waveform(m) {
-  let pk = await loadPeaks(playPath(m), m);
-  for (let i = 0; !pk && peaks.has(playPath(m)) && i < 600; i++) { await new Promise((r) => setTimeout(r, 100)); pk = peaks.get(playPath(m)); }
-  return pk || null;
+  return loadPeaks(playPath(m), m);
 }
 
 async function soundAnalysis(m) {

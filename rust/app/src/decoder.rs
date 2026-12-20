@@ -124,10 +124,14 @@ impl Stream {
     }
 }
 
-static STREAMS: LazyLock<Mutex<HashMap<String, Stream>>> = LazyLock::new(Default::default);
+// Keep the registry lock short. Starting or reading one decoder must not stall
+// the other side of a transition while FFmpeg seeks to its first picture.
+type StreamSlot = Arc<Mutex<Option<Stream>>>;
+static STREAMS: LazyLock<Mutex<HashMap<String, StreamSlot>>> = LazyLock::new(Default::default);
 
 pub fn clear() {
-    STREAMS.lock().unwrap().clear();
+    let streams = std::mem::take(&mut *STREAMS.lock().unwrap());
+    drop(streams);
 }
 
 pub fn frame(body: &[u8]) -> Result<Vec<u8>, String> {
@@ -136,8 +140,28 @@ pub fn frame(body: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 pub(crate) fn decode(r: &Request, retain_last: bool) -> Result<Arc<Vec<u8>>, String> {
-    let mut streams = STREAMS.lock().unwrap();
-    if let Some(stream) = streams.get(&r.id)
+    let slot = {
+        let mut streams = STREAMS.lock().unwrap();
+        if let Some(slot) = streams.get(&r.id) {
+            Arc::clone(slot)
+        } else {
+            if streams.len() >= 16 {
+                // A failed request can leave an empty slot for a retry. It
+                // doesn't count as a stream once no request holds it.
+                streams.retain(|_, slot| {
+                    Arc::strong_count(slot) > 1 || slot.try_lock().map_or(true, |stream| stream.is_some())
+                });
+                if streams.len() >= 16 {
+                    return Err("Too many simultaneous video streams".into());
+                }
+            }
+            let slot = Arc::new(Mutex::new(None));
+            streams.insert(r.id.clone(), Arc::clone(&slot));
+            slot
+        }
+    };
+    let mut stream = slot.lock().unwrap();
+    if let Some(stream) = stream.as_ref()
         && stream.path == r.path
         && stream.size == (r.width, r.height)
         && let Some((time, bytes)) = &stream.last
@@ -145,41 +169,39 @@ pub(crate) fn decode(r: &Request, retain_last: bool) -> Result<Arc<Vec<u8>>, Str
     {
         return Ok(Arc::clone(bytes));
     }
-    if !streams.get(&r.id).is_some_and(|s| s.matches(r)) {
-        streams.remove(&r.id);
-        if streams.len() >= 16 {
-            return Err("Too many simultaneous video streams".into());
-        }
-        streams.insert(r.id.clone(), Stream::open(r)?);
+    if !stream.as_ref().is_some_and(|s| s.matches(r)) {
+        *stream = None;
+        *stream = Some(Stream::open(r)?);
     }
-    let stream = streams.get_mut(&r.id).unwrap();
+    let active = stream.as_mut().unwrap();
     // A busy preview can skip a few output ticks. Drain those pictures rather
     // than restarting FFmpeg at every dropped tick. Export is always sequential.
-    stream.last = None;
-    let frames = r.index - stream.next + 1;
+    active.last = None;
+    let frames = r.index - active.next + 1;
     let deadline = std::time::Instant::now() + Duration::from_secs(15);
     let result = (0..frames).try_fold(Vec::new(), |_, _| {
-        stream
+        active
             .frames
             .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
     });
     match result {
         Ok(bytes) => {
-            stream.next = r.index.saturating_add(1);
+            active.next = r.index.saturating_add(1);
             let bytes = Arc::new(bytes);
             if retain_last {
-                stream.last = Some((r.time, Arc::clone(&bytes)));
+                active.last = Some((r.time, Arc::clone(&bytes)));
             }
             Ok(bytes)
         }
         Err(e) => {
-            streams.remove(&r.id);
+            *stream = None;
             Err(format!("Video decode at {:.3}s: {e}", r.time))
         }
     }
 }
 
 pub fn close(id: String) -> Result<String, String> {
-    STREAMS.lock().unwrap().remove(&id);
+    let stream = STREAMS.lock().unwrap().remove(&id);
+    drop(stream);
     Ok(String::new())
 }

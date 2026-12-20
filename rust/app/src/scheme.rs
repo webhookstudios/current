@@ -75,6 +75,16 @@ fn native_call(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
             Err(e) => plain(StatusCode::INTERNAL_SERVER_ERROR, &e),
         };
     }
+    if call == "decode-timed-audio" {
+        return match crate::encoder::timed_audio(req.body()) {
+            Ok(bytes) => Response::builder()
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .header(header::CACHE_CONTROL, "no-store")
+                .body(bytes)
+                .unwrap(),
+            Err(e) => plain(StatusCode::UNPROCESSABLE_ENTITY, &e),
+        };
+    }
     if call == "export-gpu-ready" {
         return if crate::gpu::hardware_available() {
             plain(StatusCode::OK, "ok")
@@ -136,6 +146,15 @@ fn native_call(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
 }
 
 pub fn handle(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let help = match req.uri().path() {
+        "/__help/quick-start" => Some(include_str!("../../../docs/quick-start.md")),
+        "/__help/release-notes" => Some(include_str!("../../../RELEASE-NOTES.md")),
+        "/__help/film-and-vector-ink" => Some(include_str!("../../../docs/film-and-vector-ink.md")),
+        _ => None,
+    };
+    if let Some(document) = help {
+        return plain(StatusCode::OK, document);
+    }
     if req.uri().path().starts_with("/__native/") {
         return native_call(req);
     }

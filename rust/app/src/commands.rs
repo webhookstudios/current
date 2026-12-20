@@ -1,7 +1,9 @@
 //! Stage 2: the main-process calls the editor makes for files, dialogs, brand kits, recent
 //! projects, app info and the window. Each mirrors its handler in the original main.js.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -17,11 +19,79 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-/// Write through a temporary file and rename, as the original does for project and brand files.
+/// Keep the last complete file until the replacement has been written to disk.
 fn write_atomic(p: &Path, bytes: &[u8]) -> Res<()> {
-    let tmp = PathBuf::from(format!("{}.tmp", p.display()));
-    std::fs::write(&tmp, bytes).map_err(err)?;
-    std::fs::rename(&tmp, p).map_err(err)
+    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+    let dir = p.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let (tmp, mut file) = loop {
+        let tmp = dir.join(format!(".current-{}-{}.tmp", std::process::id(), NEXT_TEMP.fetch_add(1, Ordering::Relaxed)));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(file) => break (tmp, file),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(err(e)),
+        }
+    };
+    let result = (|| {
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, p)?;
+        #[cfg(unix)]
+        let _ = std::fs::File::open(dir).and_then(|directory| directory.sync_all());
+        Ok::<(), std::io::Error>(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result.map_err(err)
+}
+
+fn recovery_path(id: &str) -> Res<PathBuf> {
+    if id.is_empty() || id.len() > 80 || !id.bytes().all(|ch| ch.is_ascii_alphanumeric() || ch == b'-' || ch == b'_') {
+        return Err("Invalid recovery draft ID".into());
+    }
+    Ok(paths::user_dir().join("recovery").join(format!("{id}.json")))
+}
+
+#[tauri::command]
+pub async fn recovery_write(id: String, draft: Value) -> Res<()> {
+    let path = recovery_path(&id)?;
+    std::fs::create_dir_all(paths::user_dir().join("recovery")).map_err(err)?;
+    write_atomic(&path, &serde_json::to_vec(&draft).map_err(err)?)
+}
+
+#[tauri::command]
+pub async fn recovery_read(id: String) -> Res<Value> {
+    let text = std::fs::read_to_string(recovery_path(&id)?).map_err(err)?;
+    serde_json::from_str(&text).map_err(err)
+}
+
+#[tauri::command]
+pub async fn recovery_remove(id: String) -> Res<()> {
+    match std::fs::remove_file(recovery_path(&id)?) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(err(e)),
+    }
+}
+
+#[tauri::command]
+pub async fn recovery_list() -> Vec<Value> {
+    let mut drafts = Vec::new();
+    let Ok(entries) = std::fs::read_dir(paths::user_dir().join("recovery")) else { return drafts; };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(id) = path.file_stem().and_then(|id| id.to_str()) else { continue; };
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") || recovery_path(id).is_err() {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&path) else { continue; };
+        let Ok(draft) = serde_json::from_slice::<Value>(&bytes) else { continue; };
+        let Some(name) = draft.pointer("/project/name").and_then(Value::as_str) else { continue; };
+        drafts.push(json!({ "id": id, "name": name, "path": draft["path"], "updated": draft["updated"] }));
+    }
+    drafts.sort_by_key(|draft| std::cmp::Reverse(draft["updated"].as_u64().unwrap_or(0)));
+    drafts
 }
 
 /// JSON.stringify(v, null, 1): one space of indent.
@@ -57,6 +127,26 @@ pub async fn dialog_import_media<R: Runtime>(window: WebviewWindow<R>) -> Vec<St
         .blocking_pick_files()
         .map(|v| v.into_iter().filter_map(path_string).collect())
         .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn dialog_relink_media<R: Runtime>(
+    window: WebviewWindow<R>,
+    kind: String,
+    name: String,
+) -> Option<String> {
+    let (label, extensions): (&str, &[&str]) = match kind.as_str() {
+        "image" => ("Images", &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"]),
+        "video" => ("Videos", &["mp4", "mov", "m4v", "webm", "mkv", "avi", "mts", "m2ts", "ts", "mpg", "mpeg", "3gp", "ogv"]),
+        "audio" => ("Audio", &["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac", "opus", "wma", "aif", "aiff"]),
+        _ => ("Media", MEDIA_EXT),
+    };
+    window.dialog().file()
+        .set_parent(&window)
+        .set_title(format!("Locate {name}"))
+        .add_filter(label, extensions)
+        .blocking_pick_file()
+        .and_then(path_string)
 }
 
 #[tauri::command]
@@ -341,6 +431,20 @@ pub async fn shell_show_item<R: Runtime>(app: AppHandle<R>, p: String) -> Res<()
 }
 
 #[tauri::command]
+pub async fn shell_open_export<R: Runtime>(app: AppHandle<R>, p: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let path = std::path::Path::new(&p);
+    let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+    if !path.is_absolute()
+        || !path.is_file()
+        || !matches!(ext.to_ascii_lowercase().as_str(), "mp4" | "mov" | "webm" | "mp3")
+    {
+        return Err("The exported media file could not be found.".into());
+    }
+    app.opener().open_path(p, None::<&str>).map_err(err)
+}
+
+#[tauri::command]
 pub async fn shell_open_external<R: Runtime>(app: AppHandle<R>, url: String) -> Res<()> {
     use tauri_plugin_opener::OpenerExt;
     if url.starts_with("http:") || url.starts_with("https:") {
@@ -396,7 +500,7 @@ fn read_recent() -> Vec<Value> {
         .unwrap_or_default()
 }
 fn write_recent(list: &[Value]) -> Res<()> {
-    std::fs::write(paths::recent_file(), serde_json::to_vec(list).map_err(err)?).map_err(err)
+    write_atomic(&paths::recent_file(), &serde_json::to_vec(list).map_err(err)?)
 }
 fn path_of(v: &Value) -> &str {
     v.get("path").and_then(Value::as_str).unwrap_or("")

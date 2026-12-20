@@ -1,5 +1,6 @@
 // Project model, editing operations and undo history.
 import { uid, Emitter, EPS, clamp } from './util.js';
+import { shiftClipKeyframes } from './engine/keyframes.js';
 
 export const store = new Emitter();
 Object.assign(store, {
@@ -8,6 +9,7 @@ Object.assign(store, {
   time: 0,
   playing: false,
   selection: new Set(),
+  selectedPiece: null, // { clipId, key }
   selectedTransition: null, // { clipId, side: 'in'|'out' }
   zoom: 80, // timeline pixels per second
   snap: true,
@@ -151,6 +153,7 @@ export function edit(fn) {
 }
 
 function restore(json) {
+  store.selectedPiece = null;
   const sel = [...store.selection];
   store.project = JSON.parse(json);
   store.selection = new Set(sel.filter((id) => clipById(id)));
@@ -171,6 +174,7 @@ export function redo() {
 
 // ---------- selection & time ----------
 export function select(ids, additive = false) {
+  store.selectedPiece = null;
   if (!additive) store.selection.clear();
   for (const id of [].concat(ids)) {
     if (additive && store.selection.has(id)) store.selection.delete(id);
@@ -180,6 +184,7 @@ export function select(ids, additive = false) {
   store.emit('selection');
 }
 export function selectTransition(clipId, side) {
+  store.selectedPiece = null;
   store.selection.clear();
   store.selectedTransition = { clipId, side };
   store.emit('selection');
@@ -195,7 +200,7 @@ export function setTime(t) {
 export function clearRange(trackId, start, end, exceptId) {
   const p = store.project;
   for (const o of trackClips(trackId)) {
-    if (o.id === exceptId) continue;
+    if (o.id === exceptId || (exceptId instanceof Set && exceptId.has(o.id))) continue;
     const os = o.start, oe = clipEnd(o);
     if (oe <= start + EPS || os >= end - EPS) continue;
     if (os >= start - EPS && oe <= end + EPS) {
@@ -207,9 +212,11 @@ export function clearRange(trackId, start, end, exceptId) {
       p.clips.push(right);
       o.duration = start - os;
       o.tOut = null;
+      if (o.fadeOut) o.fadeOut = 0;
     } else if (os < start) {
       o.duration = start - os;
       o.tOut = null;
+      if (o.fadeOut) o.fadeOut = 0;
     } else {
       trimStart(o, end - os);
     }
@@ -219,9 +226,11 @@ export function clearRange(trackId, start, end, exceptId) {
 function trimStart(c, by) {
   c.start += by;
   c.duration -= by;
-  if ('in' in c) c.in += by * (c.speed || 1);
+  if ('in' in c) c.in = (c.in || 0) + by * (c.speed ?? 1);
+  shiftClipKeyframes(c, by);
   if (c.params?.journal?.type === 'video') c.params.journal.offset = (c.params.journal.offset || 0) + by;
   c.tIn = null;
+  if (c.fadeIn) c.fadeIn = 0;
 }
 
 export function cloneClip(c) {
@@ -236,33 +245,57 @@ export function addClip(c, { overwrite = true } = {}) {
   return c;
 }
 
-export function removeClips(ids, ripple = false) {
+export function removeClips(ids, ripple = false, { syncMain = false } = {}) {
   const p = store.project;
-  for (const id of ids) {
-    const c = clipById(id);
-    if (!c) continue;
-    p.clips.splice(p.clips.indexOf(c), 1);
-    if (ripple) for (const o of p.clips) if (o.trackId === c.trackId && o.start >= clipEnd(c) - EPS) o.start -= c.duration;
-    store.selection.delete(id);
+  const remove = new Set(ids);
+  const deleted = p.clips.filter((c) => remove.has(c.id));
+  if (!deleted.length) return;
+  const mainId = mainTrack()?.id;
+  const mainCuts = syncMain && ripple ? deleted.filter((c) => c.trackId === mainId) : [];
+  p.clips = p.clips.filter((c) => !remove.has(c.id));
+  for (const c of deleted) store.selection.delete(c.id);
+  if (!ripple) return;
+
+  if (mainCuts.length) {
+    for (const [start, end] of cutRanges(mainCuts).reverse()) {
+      for (const track of p.tracks) {
+        if (track.locked) continue;
+        clearRange(track.id, start, end);
+        for (const c of trackClips(track.id)) {
+          if (c.start >= end - EPS) c.start = Math.max(start, c.start - (end - start));
+        }
+      }
+    }
+    return;
   }
+
+  for (const trackId of new Set(deleted.map((c) => c.trackId))) {
+    const ranges = cutRanges(deleted.filter((c) => c.trackId === trackId));
+    for (const c of trackClips(trackId)) {
+      const shift = ranges.reduce((sum, [start, end]) => c.start >= end - EPS ? sum + end - start : sum, 0);
+      c.start = Math.max(0, c.start - shift);
+    }
+  }
+}
+
+function cutRanges(clips) {
+  const ranges = [];
+  for (const c of [...clips].sort((a, b) => a.start - b.start)) {
+    const last = ranges.at(-1);
+    if (last && c.start <= last[1] + EPS) last[1] = Math.max(last[1], clipEnd(c));
+    else ranges.push([c.start, clipEnd(c)]);
+  }
+  return ranges;
 }
 
 export function splitClip(c, t) {
   if (t <= c.start + 0.02 || t >= clipEnd(c) - 0.02) return null;
   const right = cloneClip(c);
   const off = t - c.start;
-  right.start = t;
-  right.duration = c.duration - off;
-  if ('in' in right) right.in = c.in + off * (c.speed || 1);
-  if (right.params?.journal?.type === 'video') {
-    right.params.journal.offset = (right.params.journal.offset || 0) + off;
-  }
-  right.tIn = null;
+  trimStart(right, off);
   c.duration = off;
   c.tOut = null;
-  if (c.fadeOut) c.fadeOut = Math.min(c.fadeOut, c.duration);
-  right.fadeIn = 0;
-  c.fadeOut = 0;
+  if (c.fadeOut) c.fadeOut = 0;
   store.project.clips.push(right);
   return right;
 }
