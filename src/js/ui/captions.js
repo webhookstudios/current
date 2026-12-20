@@ -149,7 +149,7 @@ export async function transcribeClips(clips, from, to, { model = 'standard', lan
     onStage('download');
     await window.native.captionsDownload(model);
   }
-  if (cancelled()) throw new Error('Cancelled');
+  if (cancelled()) throw new Error('Canceled');
   onStage('prepare');
   const audio = await speechAudio(clips, from, to);
   if (!audio) throw new Error('These clips have no sound to caption.');

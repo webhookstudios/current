@@ -1,3 +1,5 @@
+import { editorReady } from '../src/js/app.js';
+await editorReady;
 // Walkthrough of the newer features with screenshots: start screen templates, building every
 // template, crop mode, the tight selection box on a sticker, the audio panel, and audio previews.
 const base = new URL('../src/js/', import.meta.url).href;
@@ -24,12 +26,11 @@ try {
     log(`template ${tpl.id}: ${S.project.clips.length} clips, ${d.toFixed(1)}s, ${placeholders} scenes, ${S.project.width}x${S.project.height}`);
     if (placeholders !== tpl.scenes.length || d < 5) bad++;
   }
-  // open the Reel template through the real start screen card
-  document.querySelector('.start')?.remove();
-  const { showStart } = window;
-  S.dirty = false;
-  const card = [...document.querySelectorAll('.tpl-card')];
+  // Count the cards before leaving the start screen.
+  const card = [...document.querySelectorAll('.tpl-card:not(.demo-card)')];
   log('template cards on start screen', card.length);
+  if (card.length !== PROJECT_TEMPLATES.length) bad++;
+  document.querySelector('.start button.primary').click();
   // fresh project for UI checks
   S.project = st.newProject({ aspect: '16:9' }); S.dirty = false; S.emit('change', 'load'); S.emit('media');
   const [photo, green] = await A.importPaths([M + 'photo.png', M + 'green.mp4']);
@@ -83,7 +84,7 @@ try {
   await wait(300);
   const vcard = [...document.querySelectorAll('.card')].find((c) => c.title === 'test1.mp4');
   vcard.querySelector('.thumb').dispatchEvent(new MouseEvent('mouseenter'));
-  await wait(800);
+  for (let i=0; i<100 && vcard.querySelector('video.hover')?.paused !== false; i++) await wait(50);
   const hv = vcard.querySelector('video.hover');
   log('video hover preview', !!hv, hv && !hv.paused, hv?.muted);
   if (!hv || hv.paused) bad++;

@@ -1,5 +1,6 @@
 // Clip motion presets (Animation tab): entrance, exit and continuous motions.
 // Each returns a delta { x, y, scale, rotation, opacity } given eased progress k (0 = start of motion, 1 = rest).
+import { curvedTime, timing } from './motion.js';
 import { ease, clamp } from '../util.js';
 
 const IN = [
@@ -44,16 +45,27 @@ export function animDelta(c, lt) {
     if (d.scale != null) r.scale *= d.scale; if (d.scaleX != null) r.scaleX *= d.scaleX;
     if (d.rotation) r.rotation += d.rotation; if (d.opacity != null) r.opacity *= d.opacity;
   };
-  if (a.loop) { const L = ANIM_LOOP.find((x) => x.id === a.loop); if (L) apply(L.f(clamp(lt / c.duration), lt)); }
-  if (a.in) {
-    const A = ANIM_IN.find((x) => x.id === a.in);
-    const raw = clamp(lt / Math.max(0.05, a.inDur || 0.6));
-    if (A && raw < 1) apply(A.f(A.e === 'linear' ? raw : ease[A.e](raw)));
+  if (a.loop) {
+    const L = ANIM_LOOP.find(x => x.id === a.loop);
+    const p = clamp(lt / c.duration);
+    if (L) apply(L.f(curvedTime(a, 'loop', p) ?? p, lt * (a.loopRate || 1)));
   }
-  if (a.out) {
-    const A = ANIM_OUT.find((x) => x.id === a.out);
-    const raw = clamp((c.duration - lt) / Math.max(0.05, a.outDur || 0.6));
-    if (A && raw < 1) apply(A.f(A.e === 'linear' ? raw : ease[A.e](raw)));
+  if (!a.in && !a.out) return r;
+  const times = timing(c);
+  for (const key of ['in', 'out']) {
+    if (!a[key]) continue;
+    const exit = key === 'out';
+    const A = (exit ? ANIM_OUT : ANIM_IN).find(x => x.id === a[key]);
+    if (!A) continue;
+    const offset = times[key + 'Delay'];
+    const elapsed = (exit ? c.duration - lt : lt) - offset;
+    if (offset && elapsed < 0) { r.opacity = 0; continue; }
+    const raw = clamp(elapsed / times[key + 'Dur']);
+    if (raw >= 1) continue;
+    // The graph reads left to right in playback order, including exits.
+    const value = curvedTime(a, key, exit ? 1 - raw : raw);
+    const k = value == null ? ease[A.e](raw) : exit ? 1 - value : value;
+    apply(A.f(k));
   }
   return r;
 }

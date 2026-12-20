@@ -1,11 +1,21 @@
+import { STARTER_COVERS } from './starter-covers.js';
+import { SOCIAL_PLAYFUL_TITLES } from './social-playful.js';
+import { ARROW_CALLOUT, drawCalloutArrow } from './callout-arrow.js';
+import { motionLabel } from './type-motion.js';
+import {route,stamp,journal} from './atlas.js';
+import {hearts,loading,glitch,versus,forecast,chapterCard,logoMark} from './broadcast.js';
+import { kineticBold } from './kinetic.js';
 // Title templates. Each has default texts/colors and a draw(ctx, S) function.
 // S: { W, H, u, t, d, texts[], colors[], font, scale }
 import { animText, measure, growRect, line, inout, roundRect, phase, fontStr, piece, drawText } from './textfx.js';
 import { ease, clamp, rgba, shade, hash } from '../util.js';
-import { lerp, kin, kend, dots, traceRect, checkBadge, polyPart, still, fitFont, wrap } from './scenekit.js';
+import { lerp, kin, kend, dots, traceRect, checkBadge, polyPart, still, fitFont, wrap, listOf } from './scenekit.js';
 import { SEQ_TITLES } from './sequences.js';
+import { EDITORIAL_TITLES } from './editorial.js';
 
-const TT = [];
+import { COLLECTION_TITLES } from './title-collections.js';
+
+const TT = [...COLLECTION_TITLES];
 const def = (cat, id, name, o, draw) => TT.push({ id, name, cat, texts: o.texts, colors: o.colors || ['#ffffff', '#ff4d6d'], font: o.font, dur: o.dur || 5, brandTexts: o.brandTexts, draw });
 const tx = (S, i) => S.texts[i] ?? '';
 const col = (S, i) => S.colors[i] || '#ffffff';
@@ -63,22 +73,34 @@ def('Openers', 'open-kinetic', 'Kinetic Words', { texts: ['MAKE', 'IT', 'HAPPEN'
     animText(ctx, S, w, S.W / 2, S.H * (0.34 + i * 0.16), { font: 'Archivo Black', weight: 400, size: big ? 170 : 110, color: big ? col(S, 1) : col(S, 0), anim: i % 2 ? 'left' : 'right', delay: i * 0.35, inDur: 0.5, stagger: 0, upper: true, ease: 'outExpo' });
   });
 });
-def('Openers', 'open-minimal', 'Minimal Line', { texts: ['minimal', 'chapter one'], font: 'Inter', colors: ['#ffffff', '#ffffff'] }, (ctx, S) => {
+def('Openers', 'open-minimal', 'Minimal Line', { texts: ['Quiet hours', 'Chapter one'], font: 'Inter', colors: ['#ffffff', '#ffffff'] }, (ctx, S) => {
   const k = inout(S, 0, 1, 0.6, ease.inOutCubic);
-  const b = animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.47, { font: 'Inter', weight: 300, size: 110, color: col(S, 0), anim: 'fade', delay: 0.6, spacing: 0.15, inDur: 1 });
+  const b = animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.47, { font: 'Inter', weight: 400, size: 110, color: col(S, 0), anim: 'fade', delay: 0.22, spacing: 0.055, inDur: 0.82, maxWidth: 0.84 });
   line(ctx, S.W / 2 - S.W * 0.12, S.H * 0.56, S.W / 2 + S.W * 0.12, S.H * 0.56, k, col(S, 1), 2 * S.u);
-  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.61, { font: 'Inter', fontFixed: true, weight: 400, size: 30, spacing: 0.4, color: col(S, 1), anim: 'fade', delay: 1, upper: true });
+  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.61, { font: 'Inter', fontFixed: true, weight: 400, size: 36, spacing: 0.2, color: col(S, 1), anim: 'fade', delay: 0.5, upper: true, maxWidth: 0.8 });
   return b;
 });
 def('Openers', 'open-elegant', 'Elegant Script', { texts: ['Forever', 'SUMMER 2026'], font: 'Great Vibes', colors: ['#fff6e5', '#e8c07d'] }, (ctx, S) => {
-  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.46, { font: 'Great Vibes', weight: 400, size: 200, color: col(S, 0), anim: 'blur', inDur: 1.6, stagger: 0.06, shadow: { blur: 20, y: 4, color: 'rgba(0,0,0,0.35)' } });
-  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.62, { font: 'Playfair Display', fontFixed: true, weight: 400, size: 40, spacing: 0.45, color: col(S, 1), anim: 'fade', delay: 1.2 });
+  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.46, { font: 'Great Vibes', weight: 400, size: 200, color: col(S, 0), anim: 'fade', inDur: 1.08, maxWidth: 0.82, shadow: { blur: 20, y: 4, color: 'rgba(0,0,0,0.35)' } });
+  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.62, { font: 'Playfair Display', fontFixed: true, weight: 400, size: 40, maxWidth: 0.8, spacing: 0.18, color: col(S, 1), anim: 'fade', delay: 0.52 });
 });
-def('Openers', 'open-retro', 'Retro 80s', { texts: ['RETRO', 'NIGHTS'], font: 'Monoton', colors: ['#ff2bd6', '#2de2e6'] }, (ctx, S) => {
-  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.42, { font: 'Monoton', weight: 400, size: 180, color: '#ffffff', glow: col(S, 0), anim: 'flip', inDur: 0.8, upper: true });
-  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.62, { font: 'Pacifico', fontFixed: true, weight: 400, size: 120, color: col(S, 1), glow: col(S, 1), anim: 'blur', delay: 0.5, inDur: 0.9 });
-  const k = inout(S, 0.8, 0.8);
-  line(ctx, S.W * 0.3, S.H * 0.73, S.W * 0.7, S.H * 0.73, k, col(S, 0), 4 * S.u);
+// Sleeve typography with offset print bands. Keep the original two text slots.
+def('Openers', 'open-retro', 'Retro 80s', { texts: ['AFTER HOURS', 'SIDE A   /   1986'], font: 'Bebas Neue', colors: ['#fff0cc', '#ff7556', '#e6a04a', '#68c7be'] }, (ctx, S) => {
+  const { W, H, u } = S, x = W * 0.5, y = H * 0.5;
+  const head = animText(ctx, S, tx(S, 0), x, y - 46*u, {
+    font: 'Bebas Neue', weight: 400, size: 230, upper: true, spacing: 0.035,
+    color: col(S, 0), anim: 'mask', inDur: 0.64, delay: 0.12, maxWidth: 0.82,
+  });
+  animText(ctx, S, tx(S, 1), x, y + 148*u, {
+    font: 'Space Grotesk', fontFixed: true, weight: 700, size: 43, spacing: 0.19,
+    color: col(S, 0), anim: 'fade', delay: 0.46, upper: true, maxWidth: 0.8,
+  });
+  const w = Math.min(W*0.82, Math.max(head.w, 480*u));
+  for (let i = 0; i < 3; i++) {
+    const yy = y + (66 + 12*i)*u;
+    const offset = (1-i)*14*u;
+    line(ctx, x-w/2+offset, yy, x+w/2+offset, yy, inout(S, 0.08*i, 0.56, 0.4), S.colors[i+1] || col(S, 1), 8*u);
+  }
 });
 def('Openers', 'open-chrome', 'Chrome', { texts: ['LEGEND'], font: 'Rubik Mono One', colors: ['#f0f4ff', '#3a4a6b'] }, (ctx, S) => {
   animText(ctx, S, tx(S, 0), S.W / 2, S.H / 2, { font: 'Rubik Mono One', weight: 400, size: 150, gradient: ['#ffffff', col(S, 0), '#8792a8', col(S, 1), '#e8eeff'], anim: 'zoom', inDur: 0.9, stagger: 0.05, stroke: { color: '#11131a', width: 4 }, upper: true });
@@ -116,7 +138,7 @@ def('Openers', 'open-countdown', 'Countdown 3-2-1', { texts: ['3', 'GO!'], font:
     ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s);
     ctx.font = fontStr(S.font || 'Anton', 400, 300 * S.u); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = col(S, 0); ctx.globalAlpha = clamp(local * 6) * (1 - clamp((local - 0.85) * 6));
-    ctx.fillText(String(n - i), 0, 0); ctx.restore();
+    motionLabel(ctx, { ...S, t: local * step, d: step }, String(n - i), 0, 0); ctx.restore();
   } else {
     const SS = { ...S, t: S.t - n * step, d: S.d - n * step };
     animText(ctx, SS, tx(S, 1), cx, cy, { font: 'Anton', weight: 400, size: 260, color: col(S, 1), anim: 'zoom', inDur: 0.3, stagger: 0, outDur: 0.2, upper: true });
@@ -168,11 +190,11 @@ L3('lt-pill', 'Gradient Pill', { colors: ['#7b2ff7', '#f107a3'], font: 'Poppins'
   animText(ctx, S, tx(S, 0), x + h + 8 * S.u, y - 22 * S.u, { font: 'Poppins', weight: 700, size: 52, color: '#ffffff', align: 'left', anim: 'right', stagger: 0, delay: 0.3, inDur: 0.5 });
   animText(ctx, S, tx(S, 1), x + h + 8 * S.u, y + 30 * S.u, { font: 'Poppins', fontFixed: true, weight: 400, size: 32, color: 'rgba(255,255,255,0.85)', align: 'left', anim: 'fade', delay: 0.5 });
 });
-L3('lt-underline', 'Underline', { colors: ['#ffffff', '#4cc9f0'], font: 'Inter' }, (ctx, S) => {
+L3('lt-underline', 'Underline', { colors: ['#ffffff', '#87dfd1'], font: 'Inter' }, (ctx, S) => {
   const x = lx(S), y = ly(S);
-  const b = animText(ctx, S, tx(S, 0), x, y - 28 * S.u, { font: 'Inter', weight: 800, size: 66, color: col(S, 0), align: 'left', anim: 'up', inDur: 0.5, shadow: { blur: 12 } });
-  line(ctx, x, y + 14 * S.u, x + Math.max(b.w, 200 * S.u), y + 14 * S.u, inout(S, 0.2, 0.6), col(S, 1), 6 * S.u);
-  animText(ctx, S, tx(S, 1), x, y + 52 * S.u, { font: 'Inter', fontFixed: true, weight: 500, size: 34, color: col(S, 0), align: 'left', anim: 'fade', delay: 0.5, upper: true, spacing: 0.15, shadow: { blur: 8 } });
+  const b = animText(ctx, S, tx(S, 0), x, y - 28 * S.u, { font: 'Inter', weight: 800, size: 66, color: col(S, 0), align: 'left', anim: 'mask', maxWidth: 0.82, inDur: 0.5, shadow: { blur: 12 } });
+  line(ctx, x, y + 14 * S.u, x + Math.max(b.w, 200 * S.u), y + 14 * S.u, inout(S, 0.1, 0.48), col(S, 1), 6 * S.u);
+  animText(ctx, S, tx(S, 1), x, y + 52 * S.u, { font: 'Inter', fontFixed: true, weight: 500, size: 38, maxWidth: 0.82, color: col(S, 0), align: 'left', anim: 'fade', delay: 0.32, spacing: 0.045, shadow: { blur: 8 } });
 });
 L3('lt-news', 'News Banner', { texts: ['LIVE: City Marathon Draws Record Crowd', 'BREAKING NEWS'], colors: ['#ffffff', '#d62828'], font: 'Oswald' }, (ctx, S) => {
   const y = S.H * 0.84, h = 90 * S.u;
@@ -227,7 +249,7 @@ L3('lt-split', 'Two Tone', { colors: ['#ffffff', '#3a86ff'], font: 'Oswald' }, (
   animText(ctx, S, tx(S, 0), x + pad, y, { font: 'Oswald', weight: 700, size: 54, color: col(S, 0), align: 'left', anim: 'mask', delay: 0.25, upper: true });
   animText(ctx, S, tx(S, 1), x + m1.w + pad * 3, y, { font: 'Oswald', fontFixed: true, weight: 400, size: 54, color: '#111111', align: 'left', anim: 'mask', delay: 0.4, upper: true });
 });
-L3('lt-location', 'Location Pin', { texts: ['Reykjavík, Iceland', '64.1466° N, 21.9426° W'], colors: ['#ffffff', '#ff4d6d'], font: 'Montserrat' }, (ctx, S) => {
+L3('lt-location', 'Location Pin', { texts: ['Venice, Italy', '45.44° N, 12.34° E'], colors: ['#ffffff', '#ff4d6d'], font: 'Montserrat' }, (ctx, S) => {
   const x = lx(S), y = ly(S);
   const k = inout(S, 0, 0.6, 0.4, ease.outBack);
   const r = 26 * S.u;
@@ -237,7 +259,7 @@ L3('lt-location', 'Location Pin', { texts: ['Reykjavík, Iceland', '64.1466° N,
     ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, -r * 0.4, r * 0.4, 0, 7); ctx.fill(); ctx.restore();
   }
   animText(ctx, S, tx(S, 0), x + r * 2 + 24 * S.u, y - 22 * S.u, { font: 'Montserrat', weight: 800, size: 54, color: col(S, 0), align: 'left', anim: 'right', delay: 0.2, stagger: 0, shadow: { blur: 12 } });
-  animText(ctx, S, tx(S, 1), x + r * 2 + 24 * S.u, y + 30 * S.u, { font: 'Space Grotesk', fontFixed: true, weight: 400, size: 30, color: col(S, 0), align: 'left', anim: 'type', delay: 0.6, stagger: 0.03, cursor: false, shadow: { blur: 8 } });
+  animText(ctx, S, tx(S, 1), x + r * 2 + 24 * S.u, y + 30 * S.u, { font: 'Space Grotesk', fontFixed: true, weight: 600, size: 38, maxWidth: 0.75, color: col(S, 0), align: 'left', anim: 'type', delay: 0.6, stagger: 0.03, cursor: false, shadow: { blur: 7, y: 2, color: "#000e" } });
 });
 L3('lt-handle', 'Social Handle', { texts: ['@yourchannel', 'Follow for more'], colors: ['#ffffff', '#e1306c'], font: 'Poppins' }, (ctx, S) => {
   const x = lx(S), y = ly(S);
@@ -312,8 +334,8 @@ SUB('sub-karaoke', 'Word Highlight', { font: 'Montserrat', colors: ['#ffffff', '
     const pop = active ? 1 + 0.12 * (1 - clamp((S.t - w0) / 0.15)) : 1;
     ctx.save(); ctx.translate(x + (widths[i] * sc) / 2, S.H * 0.86); ctx.scale(sc * pop, sc * pop);
     ctx.globalAlpha = a; ctx.textAlign = 'center';
-    ctx.lineWidth = 10 * S.u; ctx.strokeStyle = '#000'; ctx.strokeText(w.toUpperCase(), 0, 0);
-    ctx.fillStyle = active ? col(S, 1) : col(S, 0); ctx.fillText(w.toUpperCase(), 0, 0);
+    ctx.lineWidth = 10 * S.u; ctx.strokeStyle = '#000';
+    ctx.fillStyle = active ? col(S, 1) : col(S, 0); motionLabel(ctx, S, w.toUpperCase(), 0, 0, { outline: true, delay: i * (S.params?.typeMotion?.gap || 0) });
     ctx.restore();
     x += (widths[i] + space) * sc;
   });
@@ -340,7 +362,7 @@ def('Social', 'social-subscribe', 'Subscribe Button', { texts: ['SUBSCRIBE', 'SU
   const press = S.t > 1.45 && S.t < 1.65 ? 0.92 : 1; ctx.scale(press, press);
   ctx.fillStyle = clicked ? '#606060' : col(S, 1); ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 20 * S.u;
   roundRect(ctx, -w / 2, -h / 2, w, h, 14 * S.u); ctx.fill(); ctx.shadowColor = 'transparent';
-  ctx.fillStyle = col(S, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 0, 2 * S.u);
+  ctx.fillStyle = col(S, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; motionLabel(ctx, S, label, 0, 2 * S.u);
   // bell
   const bx = w / 2 + 70 * S.u;
   ctx.fillStyle = rgba('#ffffff', clamp((S.t - 1.9) * 4));
@@ -374,7 +396,7 @@ def('Social', 'social-like', 'Like & Share', { texts: ['LIKE', 'SHARE', 'FOLLOW'
     ctx.save(); ctx.translate(cx, y); ctx.scale(k * fit, k * fit);
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; roundRect(ctx, -w / 2, -h / 2, w, h, h / 2); ctx.fill();
     ctx.font = fontStr('Noto Color Emoji', 400, 46 * u); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(e, -w / 2 + padL + emo / 2, 2 * u);
-    ctx.font = label; ctx.fillStyle = col(S, 0); ctx.textAlign = 'left'; ctx.fillText(l, -w / 2 + padL + emo + gapE, 3 * u);
+    ctx.font = label; ctx.fillStyle = col(S, 0); ctx.textAlign = 'left'; motionLabel(ctx, S, l, -w / 2 + padL + emo + gapE, 3 * u, { delay: i * .2 });
     ctx.restore();
   });
 });
@@ -413,25 +435,15 @@ def('Social', 'social-notify', 'Notification', { texts: ['New message', 'Hey! Ar
   ctx.fillStyle = '#34c759'; roundRect(ctx, x + 30 * S.u, y + 35 * S.u, 80 * S.u, 80 * S.u, 20 * S.u); ctx.fill();
   ctx.font = fontStr('Noto Color Emoji', 400, 44 * S.u); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('💬', x + 70 * S.u, y + 77 * S.u);
   ctx.textAlign = 'left'; ctx.fillStyle = col(S, 0);
-  ctx.font = fontStr(S.font || 'Inter', 700, 36 * S.u); ctx.fillText(tx(S, 0), x + 140 * S.u, y + 55 * S.u);
-  ctx.font = fontStr(S.font || 'Inter', 400, 34 * S.u); ctx.fillStyle = rgba(col(S, 0), 0.75); ctx.fillText(tx(S, 1), x + 140 * S.u, y + 100 * S.u, w - 170 * S.u);
+  ctx.font = fontStr(S.font || 'Inter', 700, 36 * S.u); motionLabel(ctx, S, tx(S, 0), x + 140 * S.u, y + 55 * S.u);
+  ctx.font = fontStr(S.font || 'Inter', 400, 34 * S.u); ctx.fillStyle = rgba(col(S, 0), 0.75); motionLabel(ctx, S, tx(S, 1), x + 140 * S.u, y + 100 * S.u, { maxWidth: w - 170 * S.u });
 });
 
 // ===================== Callouts =====================
-def('Callouts', 'call-arrow', 'Arrow Label', { texts: ['Look here!'], colors: ['#ffffff', '#ffd60a'], font: 'Permanent Marker' }, (ctx, S) => {
+def('Callouts', ARROW_CALLOUT, 'Arrow Label', { texts: ['Look here!'], colors: ['#ffffff', '#ffd60a'], font: 'Permanent Marker' }, (ctx, S) => {
   const x = S.W * 0.62, y = S.H * 0.3;
-  const k = inout(S, 0, 0.7, 0.4, ease.outCubic);
-  ctx.strokeStyle = col(S, 1); ctx.lineWidth = 10 * S.u; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const p0 = [x, y + 40 * S.u], p1 = [x - 140 * S.u, y + 50 * S.u], p2 = [x - 200 * S.u, y + 200 * S.u];
-  if (k > 0) {
-    ctx.beginPath(); ctx.moveTo(p0[0], p0[1]);
-    const N = 30;
-    let last = p0;
-    for (let i = 1; i <= N * k; i++) { const t = i / N; const px = (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0]; const py = (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]; ctx.lineTo(px, py); last = [px, py]; }
-    ctx.stroke();
-    if (k > 0.95) { ctx.beginPath(); ctx.moveTo(last[0] - 34 * S.u, last[1] - 30 * S.u); ctx.lineTo(last[0], last[1]); ctx.lineTo(last[0] + 30 * S.u, last[1] - 34 * S.u); ctx.stroke(); }
-  }
   animText(ctx, S, tx(S, 0), x + 20 * S.u, y, { font: 'Permanent Marker', weight: 400, size: 70, color: col(S, 0), align: 'left', anim: 'pop', delay: 0.4, stroke: { color: '#000', width: 5 } });
+  drawCalloutArrow(ctx, S, col(S, 1));
 });
 def('Callouts', 'call-circle', 'Circle Highlight', { texts: ['Important'], colors: ['#ffffff', '#ff4d6d'], font: 'Caveat' }, (ctx, S) => {
   const cx = S.W / 2, cy = S.H / 2;
@@ -445,7 +457,7 @@ def('Callouts', 'call-circle', 'Circle Highlight', { texts: ['Important'], color
 def('Callouts', 'call-step', 'Numbered Step', { texts: ['1', 'Open the settings'], colors: ['#ffffff', '#3a86ff'], font: 'Poppins' }, (ctx, S) => {
   const x = S.W * 0.08, y = S.H * 0.18, r = 56 * S.u;
   const k = inout(S, 0, 0.5, 0.4, ease.outBack);
-  if (k > 0) { ctx.save(); ctx.translate(x + r, y); ctx.scale(k, k); ctx.fillStyle = col(S, 1); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = fitFont(ctx, tx(S, 0), S.font || 'Poppins', 900, 64 * S.u, r * 1.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tx(S, 0), 0, 4 * S.u); ctx.restore(); }
+  if (k > 0) { ctx.save(); ctx.translate(x + r, y); ctx.scale(k, k); ctx.fillStyle = col(S, 1); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = fitFont(ctx, tx(S, 0), S.font || 'Poppins', 900, 64 * S.u, r * 1.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; motionLabel(ctx, S, tx(S, 0), 0, 4 * S.u); ctx.restore(); }
   const m = measure(ctx, S, tx(S, 1), { font: 'Poppins', weight: 700, size: 52 });
   const cap = S.W * 0.95 - (x + r * 2 + 46 * S.u) - 30 * S.u;
   growRect(ctx, x + r * 2 + 16 * S.u, y - 50 * S.u, Math.min(m.w, cap) + 60 * S.u, 100 * S.u, inout(S, 0.2, 0.5, 0.4, ease.outExpo), 'l', 'rgba(0,0,0,0.7)', 14 * S.u);
@@ -474,8 +486,8 @@ def('Callouts', 'call-sale', 'Sale Badge', { texts: ['50%', 'OFF'], colors: ['#f
   for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; const r = i % 2 ? R * 0.88 : R; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = col(S, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = fitFont(ctx, tx(S, 0), S.font || 'Anton', 400, 110 * S.u, R * 1.45); ctx.fillText(tx(S, 0), 0, -20 * S.u);
-  ctx.font = fitFont(ctx, tx(S, 1), S.font || 'Anton', 400, 54 * S.u, R * 1.3); ctx.fillText(tx(S, 1), 0, 62 * S.u);
+  ctx.font = fitFont(ctx, tx(S, 0), S.font || 'Anton', 400, 110 * S.u, R * 1.45); motionLabel(ctx, S, tx(S, 0), 0, -20 * S.u);
+  ctx.font = fitFont(ctx, tx(S, 1), S.font || 'Anton', 400, 54 * S.u, R * 1.3); motionLabel(ctx, S, tx(S, 1), 0, 62 * S.u);
   ctx.restore();
 });
 def('Callouts', 'call-quote', 'Quote', { texts: ['The best way to predict the future is to create it.', 'PETER DRUCKER'], colors: ['#ffffff', '#ffd60a'], font: 'Playfair Display', dur: 7 }, (ctx, S) => {
@@ -491,7 +503,7 @@ def('End Credits', 'end-thanks', 'Thanks for Watching', { texts: ['Thanks for wa
   animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.45, { font: 'Pacifico', weight: 400, size: 120, color: col(S, 0), anim: 'pop', stagger: 0.04, shadow: { blur: 20 }, maxWidth: 0.9 });
   animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.6, { font: 'Poppins', fontFixed: true, weight: 600, size: 44, color: col(S, 1), anim: 'up', delay: 1, stagger: 0 });
 });
-def('End Credits', 'end-roll', 'Rolling Credits', { texts: ['THE END', 'Directed by\nYour Name\n\nEdited by\nYour Name\n\nMusic\nSplice Library\n\nThank you'], colors: ['#ffffff', '#bbbbbb'], font: 'Montserrat', dur: 12 }, (ctx, S) => {
+def('End Credits', 'end-roll', 'Rolling Credits', { texts: ['THE END', 'Directed by\nYour Name\n\nEdited by\nYour Name\n\nMusic\nCurrent Library\n\nThank you'], colors: ['#ffffff', '#bbbbbb'], font: 'Montserrat', dur: 12 }, (ctx, S) => {
   const lines = (tx(S, 0) + '\n\n\n' + tx(S, 1)).split('\n');
   const lh = 64 * S.u;
   const total = lines.length * lh + S.H;
@@ -504,7 +516,9 @@ def('End Credits', 'end-roll', 'Rolling Credits', { texts: ['THE END', 'Directed
     const isRole = !head && lines[i + 1] && lines[i + 1].trim() && (i === 0 || !lines[i - 1].trim() || lines[i - 1] === tx(S, 0));
     ctx.font = fontStr(S.font || 'Montserrat', head ? 900 : isRole ? 400 : 700, (head ? 90 : isRole ? 30 : 44) * S.u);
     ctx.fillStyle = isRole ? col(S, 1) : col(S, 0);
-    ctx.fillText(isRole ? ln.toUpperCase() : ln, S.W / 2, y);
+    // Time each row from its own arrival at the bottom of the frame.
+    const row = { ...S, t: (S.H + lh / 2 - y) * S.d / total, d: (S.H + lh) * S.d / total };
+    motionLabel(ctx, row, isRole ? ln.toUpperCase() : ln, S.W / 2, y);
   });
 });
 def('End Credits', 'end-coming', 'Coming Soon', { texts: ['COMING SOON', '12.25.2026'], colors: ['#ffffff', '#c9a227'], font: 'Bebas Neue' }, (ctx, S) => {
@@ -514,8 +528,8 @@ def('End Credits', 'end-coming', 'Coming Soon', { texts: ['COMING SOON', '12.25.
   animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.66, { font: 'Bebas Neue', fontFixed: true, weight: 400, size: 60, color: col(S, 1), anim: 'fade', delay: 1.4, spacing: 0.3 });
 });
 def('End Credits', 'end-chapter', 'Chapter Card', { texts: ['CHAPTER 2', 'The Long Road Home'], colors: ['#ffffff', '#ffffff'], font: 'Playfair Display' }, (ctx, S) => {
-  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.42, { font: 'Inter', fontFixed: true, weight: 600, size: 34, spacing: 0.6, color: rgba(col(S, 1), 0.8), anim: 'fade', inDur: 1 });
-  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.53, { font: 'Playfair Display', weight: 700, size: 104, color: col(S, 0), anim: 'blur', delay: 0.5, stagger: 0.03, inDur: 0.9, maxWidth: 0.9 });
+  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.42, { font: 'Inter', fontFixed: true, weight: 600, size: 34, spacing: 0.2, maxWidth: 0.82, color: rgba(col(S, 1), 0.8), anim: 'fade', inDur: 1 });
+  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.53, { font: 'Playfair Display', weight: 700, size: 104, color: col(S, 0), anim: 'mask', delay: 0.3, stagger: 0, inDur: 0.9, maxWidth: 0.9 });
 });
 
 // ===================== Cinematic & Retro extras =====================
@@ -524,8 +538,8 @@ def('Cinematic', 'cine-date', 'Date Stamp', { texts: ['JUN 14 2026', '06:42 PM']
   ctx.globalAlpha = a * (0.85 + 0.15 * Math.sin(S.t * 30));
   ctx.font = fontStr('Press Start 2P', 400, 40 * S.u); ctx.fillStyle = col(S, 0); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   ctx.shadowColor = col(S, 0); ctx.shadowBlur = 12 * S.u;
-  ctx.fillText(tx(S, 0), S.W * 0.93, S.H * 0.86);
-  ctx.fillText(tx(S, 1), S.W * 0.93, S.H * 0.92);
+  motionLabel(ctx, S, tx(S, 0), S.W * 0.93, S.H * 0.86);
+  motionLabel(ctx, S, tx(S, 1), S.W * 0.93, S.H * 0.92);
   ctx.shadowColor = 'transparent'; ctx.globalAlpha = 1;
 });
 def('Cinematic', 'cine-rec', 'Camcorder REC', { texts: ['REC', 'SP'], colors: ['#ffffff', '#ff2d2d'], font: 'Space Grotesk' }, (ctx, S) => {
@@ -535,10 +549,10 @@ def('Cinematic', 'cine-rec', 'Camcorder REC', { texts: ['REC', 'SP'], colors: ['
   [[m, m, 1, 1], [S.W - m, m, -1, 1], [m, S.H - m, 1, -1], [S.W - m, S.H - m, -1, -1]].forEach(([x, y, sx, sy]) => { ctx.beginPath(); ctx.moveTo(x, y + L * sy); ctx.lineTo(x, y); ctx.lineTo(x + L * sx, y); ctx.stroke(); });
   if (Math.floor(S.t * 1.5) % 2 === 0) { ctx.fillStyle = col(S, 1); ctx.beginPath(); ctx.arc(m + 60 * u, m + 60 * u, 16 * u, 0, 7); ctx.fill(); }
   ctx.font = fontStr(S.font || 'Space Grotesk', 700, 44 * u); ctx.fillStyle = col(S, 0); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  ctx.fillText(tx(S, 0), m + 90 * u, m + 62 * u);
+  motionLabel(ctx, S, tx(S, 0), m + 90 * u, m + 62 * u);
   ctx.textAlign = 'right';
   const secs = Math.floor(S.t); ctx.fillText(`00:00:${String(secs).padStart(2, '0')}`, S.W - m - 30 * u, m + 62 * u);
-  ctx.fillText(tx(S, 1), S.W - m - 30 * u, S.H - m - 50 * u);
+  motionLabel(ctx, S, tx(S, 1), S.W - m - 30 * u, S.H - m - 50 * u);
   // battery
   ctx.strokeStyle = col(S, 0); ctx.lineWidth = 3 * u; ctx.strokeRect(m + 30 * u, S.H - m - 70 * u, 70 * u, 34 * u);
   ctx.fillStyle = col(S, 0); ctx.fillRect(m + 36 * u, S.H - m - 64 * u, 40 * u, 22 * u); ctx.fillRect(m + 100 * u, S.H - m - 60 * u, 6 * u, 14 * u);
@@ -558,15 +572,36 @@ def('Cinematic', 'cine-glitch-logo', 'Glitch Reveal', { texts: ['SYSTEM ONLINE']
 });
 
 // ===================== Kinetic / Fun =====================
-def('Fun', 'fun-comic', 'Comic Burst', { texts: ['BOOM!'], colors: ['#ffd60a', '#e63946'], font: 'Bangers', dur: 3 }, (ctx, S) => {
-  const cx = S.W / 2, cy = S.H / 2, R = Math.min(S.W, S.H) * 0.33;
-  const k = inout(S, 0, 0.35, 0.3, ease.outBack);
-  if (k <= 0) return;
-  ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k); ctx.rotate(Math.sin(S.t * 8) * 0.02);
-  ctx.fillStyle = col(S, 1); ctx.strokeStyle = '#111'; ctx.lineWidth = 10 * S.u; ctx.beginPath();
-  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; const r = i % 2 ? R * 0.62 : R * (0.95 + hash(i) * 0.15); ctx.lineTo(Math.cos(a) * r * 1.3, Math.sin(a) * r); }
-  ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
-  animText(ctx, S, tx(S, 0), cx, cy, { font: 'Bangers', weight: 400, size: 200, color: col(S, 0), anim: 'bounce', inDur: 0.6, stagger: 0.05, stroke: { color: '#111', width: 10 }, spacing: 0.05, outDur: 0.3, maxWidth: (R * 1.5) / S.W });
+// Screen-printed panel with halftone edges and a single impact on entry.
+def('Fun', 'fun-comic', 'Comic Burst', { texts: ['POW!'], colors: ['#fff1c7', '#e94d39', '#211d32'], font: 'Bangers', dur: 3 }, (ctx, S) => {
+  const { W, H, u } = S, x = W/2, y = H/2;
+  const ink = S.colors[2] || '#211d32';
+  const k = inout(S, 0, 0.32, 0.25, ease.outBack);
+  const style = { font: 'Bangers', weight: 400, size: 202, upper: true, spacing: 0.035 };
+  const w = Math.min(0.75*W, Math.max(580*u, measure(ctx, S, tx(S, 0), style).w+196*u));
+  const h = 300*u;
+  piece(ctx, { x: x-w/2, y: y-h/2, w, h }, () => {
+    if (k <= 0) return;
+    ctx.translate(x,y);
+    ctx.scale(k,k);
+    ctx.transform(1,0,-0.16,1,0,0);
+    ctx.fillStyle = ink;
+    ctx.fillRect(18*u-w/2,20*u-h/2,w,h);
+    ctx.fillStyle = col(S, 1);
+    ctx.fillRect(-w/2,-h/2,w,h);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 9*u;
+    ctx.strokeRect(-w/2,-h/2,w,h);
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = 0.55;
+    for (const side of [-1,1]) for (let i=0; i<4; i++) for (let j=-7; j<=7; j++) {
+      ctx.beginPath();
+      ctx.arc(side*(w/2-(18+16*i)*u),j*18*u,(5-i)*u,0,Math.PI*2);
+      ctx.fill();
+    }
+  });
+  animText(ctx, S, tx(S, 0), x, y, { ...style, color: col(S, 0), anim: 'pop', stagger: 0,
+    inDur: 0.34, outDur: 0.25, stroke: { color: ink, width: 7 }, maxWidth: (w-174*u)/W });
 });
 def('Fun', 'fun-sticker-text', 'Sticker Text', { texts: ['so cute!'], colors: ['#ff4d6d', '#ffffff'], font: 'Caveat' }, (ctx, S) => {
   ctx.save(); ctx.translate(S.W / 2, S.H / 2); ctx.rotate(-0.08); ctx.translate(-S.W / 2, -S.H / 2);
@@ -574,8 +609,8 @@ def('Fun', 'fun-sticker-text', 'Sticker Text', { texts: ['so cute!'], colors: ['
   ctx.restore();
 });
 def('Fun', 'fun-pixel', 'Pixel Game', { texts: ['LEVEL UP!', 'PRESS START'], colors: ['#ffffff', '#ffd60a'], font: 'Press Start 2P' }, (ctx, S) => {
-  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.45, { font: 'Press Start 2P', weight: 400, size: 90, color: col(S, 1), anim: 'drop', stagger: 0.06, extrude: '#b5179e', maxWidth: 0.9 });
-  if (Math.floor(S.t * 2) % 2 === 0) animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.62, { font: 'Press Start 2P', fontFixed: true, weight: 400, size: 36, color: col(S, 0), anim: 'fade', delay: 1, inDur: 0.01 });
+  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.45, { font: 'Press Start 2P', weight: 400, size: 90, color: col(S, 1), anim: 'mask', stagger: 0, inDur: 0.42, maxWidth: 0.9 });
+  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.62, { font: 'Press Start 2P', fontFixed: true, weight: 400, size: 36, color: col(S, 0), anim: 'fade', delay: 0.44, inDur: 0.25, maxWidth: 0.82 });
 });
 def('Fun', 'fun-rainbow', 'Rainbow Wave', { texts: ['PARTY TIME'], colors: ['#ffffff', '#ffffff'], font: 'Righteous' }, (ctx, S) => {
   const text = tx(S, 0).toUpperCase();
@@ -602,15 +637,15 @@ def('Fun', 'fun-stack', 'Word Stack', { texts: ['WORK\nHARD\nPLAY\nHARDER'], col
 });
 
 // ===================== Intro & outro titles =====================
-def('Openers', 'open-welcome', 'Welcome To', { texts: ['WELCOME TO', 'My Channel'], font: 'Poppins', colors: ['#ffffff', '#ffd60a'] }, (ctx, S) => {
-  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.4, { font: 'Poppins', fontFixed: true, weight: 600, size: 44, spacing: 0.45, color: col(S, 1), anim: 'fade', inDur: 0.6 });
-  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.53, { font: 'Poppins', weight: 900, size: 150, color: col(S, 0), anim: 'pop', delay: 0.35, stagger: 0.045, shadow: { blur: 24, y: 8, color: 'rgba(0,0,0,0.4)' }, maxWidth: 0.9 });
+def('Openers', 'open-welcome', 'Welcome To', { texts: ['WELCOME TO', 'Studio Sessions'], font: 'Poppins', colors: ['#ffffff', '#ffc49a'] }, (ctx, S) => {
+  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.4, { font: 'Poppins', fontFixed: true, weight: 600, size: 44, spacing: 0.18, maxWidth: 0.8, color: col(S, 1), anim: 'fade', inDur: 0.6 });
+  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.53, { font: 'Poppins', weight: 700, size: 136, color: col(S, 0), anim: 'mask', delay: 0.24, shadow: { blur: 10, y: 3, color: 'rgba(0,0,0,0.4)' }, maxWidth: 0.9 });
 });
-def('Openers', 'open-brand', 'Brand Reveal', { texts: ['BRANDNAME', 'creative studio'], font: 'Montserrat', colors: ['#ffffff', '#1fd1b9'] }, (ctx, S) => {
-  const b = animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.48, { font: 'Montserrat', weight: 900, size: 130, spacing: 0.12, color: col(S, 0), anim: 'rise', stagger: 0.05, inDur: 0.6, upper: true, maxWidth: 0.9 });
-  const k = inout(S, 0.7, 0.7);
+def('Openers', 'open-brand', 'Brand Reveal', { texts: ['Forma', 'Independent design studio'], font: 'Montserrat', colors: ['#ffffff', '#1fd1b9'] }, (ctx, S) => {
+  const b = animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.48, { font: 'Montserrat', weight: 800, size: 142, spacing: 0.035, color: col(S, 0), anim: 'mask', stagger: 0, inDur: 0.6, upper: true, maxWidth: 0.9 });
+  const k = inout(S, 0.25, 0.55);
   line(ctx, S.W / 2 - b.w / 2, S.H * 0.58, S.W / 2 - b.w / 2 + b.w * k, S.H * 0.58, 1, col(S, 1), 6 * S.u);
-  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.64, { font: 'Montserrat', fontFixed: true, weight: 400, size: 38, spacing: 0.4, color: col(S, 1), anim: 'fade', delay: 1.1, upper: true });
+  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.64, { font: 'Montserrat', fontFixed: true, weight: 700, size: 44, maxWidth: 0.82, spacing: 0.09, color: col(S, 1), anim: 'fade', delay: 0.58, upper: true });
 });
 def('Openers', 'open-neon-sign', 'Neon Sign', { texts: ['OPEN', 'late night stories'], font: 'Monoton', colors: ['#ff2bd6', '#2de2e6'] }, (ctx, S) => {
   const on = S.t < 0.8 ? (hash(Math.floor(S.t * 20)) > 0.45 ? 1 : 0.15) : (hash(Math.floor(S.t * 7)) > 0.97 ? 0.3 : 1);
@@ -619,18 +654,18 @@ def('Openers', 'open-neon-sign', 'Neon Sign', { texts: ['OPEN', 'late night stor
   ctx.restore();
   animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.66, { font: 'Pacifico', fontFixed: true, weight: 400, size: 70, color: '#ffffff', glow: col(S, 1), anim: 'blur', delay: 1, inDur: 0.8 });
 });
-def('Openers', 'open-vlog', 'Vlog Day', { texts: ['Day 12', 'exploring the old town'], font: 'Caveat', colors: ['#ffffff', '#ffd60a'] }, (ctx, S) => {
-  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.45, { font: 'Caveat', weight: 700, size: 220, color: col(S, 0), anim: 'pop', stagger: 0.07, shadow: { blur: 18, y: 6 }, maxWidth: 0.9 });
-  const k = inout(S, 0.6, 0.8, 0.4, ease.inOutCubic);
-  ctx.strokeStyle = col(S, 1); ctx.lineWidth = 10 * S.u; ctx.lineCap = 'round'; ctx.beginPath();
-  for (let i = 0; i <= 40 * k; i++) { const t = i / 40; const x = S.W * (0.35 + t * 0.3), y = S.H * 0.58 + Math.sin(t * Math.PI * 3) * 8 * S.u; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } if (k > 0) ctx.stroke();
-  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.66, { font: 'Poppins', fontFixed: true, weight: 500, size: 44, color: col(S, 0), anim: 'up', delay: 1, stagger: 0, shadow: { blur: 10 } });
+def('Openers', 'open-vlog', 'Vlog Day', { texts: ['Day 12', 'Exploring the old town'], font: 'Caveat', colors: ['#fff7dd', '#f4b885'] }, (ctx, S) => {
+  const { W,H,u } = S, x = W*0.09, y = H*0.55;
+  const b = animText(ctx,S,tx(S,0),x,y-72*u,{ font:'Caveat',weight:700,size:210,align:'left',color:col(S,0),anim:'up',stagger:0,maxWidth:0.8 });
+  line(ctx,x,y+61*u,x+b.w,y+49*u,inout(S,0.22,0.48),col(S,1),6*u);
+  animText(ctx,S,tx(S,1),x,y+126*u,{ font:'Inter',fontFixed:true,weight:400,size:50,align:'left',color:col(S,0),anim:'fade',delay:0.45,maxWidth:0.8 });
 });
-def('Openers', 'open-year', 'Big Year', { texts: ['2026', 'YEAR IN REVIEW'], font: 'Anton', colors: ['#ffffff', '#ff4d6d'] }, (ctx, S) => {
-  animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.46, { font: 'Anton', weight: 400, size: 330, color: col(S, 0), anim: 'mask', inDur: 0.9, ease: 'outExpo', lineHeight: 1 });
-  const m = measure(ctx, S, tx(S, 1), { font: 'Inter', fontFixed: true, weight: 800, size: 40, spacing: 0.3 });
-  growRect(ctx, S.W / 2 - m.w / 2 - 24 * S.u, S.H * 0.7 - 32 * S.u, m.w + 48 * S.u, 64 * S.u, inout(S, 0.6, 0.5, 0.4, ease.outExpo), 'c', col(S, 1));
-  animText(ctx, S, tx(S, 1), S.W / 2, S.H * 0.7, { font: 'Inter', fontFixed: true, weight: 800, size: 40, spacing: 0.3, color: '#ffffff', anim: 'fade', delay: 0.9 });
+def('Openers', 'open-year', 'Big Year', { texts: ['2026', 'YEAR IN REVIEW'], font: 'Anton', colors: ['#fff9ed', '#ff986b'] }, (ctx, S) => {
+  const { W,H,u } = S, x = W*0.5, y = H*0.5;
+  const b = animText(ctx,S,tx(S,0),x,y-50*u,{ font:'Anton',weight:400,size:328,color:col(S,0),anim:'mask',inDur:0.78,maxWidth:0.82 });
+  const width = Math.min(W*0.82, Math.max(b.w, 570*u));
+  line(ctx,x-width/2,y+158*u,x+width/2,y+158*u,inout(S,0.24,0.52),col(S,1),6*u);
+  animText(ctx,S,tx(S,1),x,y+230*u,{ font:'Inter',fontFixed:true,weight:700,size:46,spacing:0.16,color:col(S,1),anim:'fade',delay:0.5,maxWidth:0.82 });
 });
 def('End Credits', 'end-subscribe-text', 'Subscribe Reminder', { texts: ["DON'T FORGET TO", 'SUBSCRIBE'], font: 'Anton', colors: ['#ffffff', '#ff0000'] }, (ctx, S) => {
   animText(ctx, S, tx(S, 0), S.W / 2, S.H * 0.38, { font: 'Montserrat', fontFixed: true, weight: 800, size: 54, spacing: 0.15, color: col(S, 0), anim: 'up', stagger: 0.02, shadow: { blur: 12 } });
@@ -730,7 +765,7 @@ function lessonScene(ctx, S, outro) {
   const lo = { font: 'Montserrat', fontFixed: true, weight: 800, size: 30, spacing: 0.18, upper: true };
   const ml = measure(ctx, S, label, lo), ph = 56 * u, pw = ml.w + 48 * u;
   const mt = measure(ctx, S, tx(S, 1), { font: 'Montserrat', weight: 800, size: 108 });
-  const ms = measure(ctx, S, tx(S, 2), { font: 'Inter', fontFixed: true, weight: 400, size: 40 });
+  const ms = measure(ctx, S, tx(S, 2), { font: 'Inter', fontFixed: true, weight: 600, size: 46 });
   const blockH = ph + 34 * u + mt.h + 28 * u + 6 * u + 30 * u + ms.h;
   const top = cy - blockH / 2, py = top + ph / 2;
   growRect(ctx, mx, top - 10 * u, 8 * u, blockH + 20 * u, kin(S, 0, 0.5) * fo, 'd', acc, 4 * u);
@@ -741,7 +776,7 @@ function lessonScene(ctx, S, outro) {
   const b = animText(ctx, S, tx(S, 1), x0, ty, { font: 'Montserrat', weight: 800, size: 108, color: col(S, 0), align: 'left', anim: 'up', delay: 0.55, inDur: 0.55, stagger: 0.015, maxWidth: mw });
   const ly = ty + mt.h / 2 + 28 * u;
   line(ctx, x0, ly, x0 + Math.min(Math.max(b.w, 120 * u), 320 * u), ly, kin(S, 1.0, 0.6) * fo, acc, 6 * u);
-  animText(ctx, S, tx(S, 2), x0, ly + 36 * u + ms.h / 2, { font: 'Inter', fontFixed: true, weight: 400, size: 40, color: sub, align: 'left', anim: 'fade', delay: 1.05, inDur: 0.6, maxWidth: mw });
+  animText(ctx, S, tx(S, 2), x0, ly + 36 * u + ms.h / 2, { font: 'Inter', fontFixed: true, weight: 600, size: 46, shadow: { blur: 8, y: 2, color: '#000c' }, color: sub, align: 'left', anim: 'fade', delay: 1.05, inDur: 0.6, maxWidth: mw });
 }
 
 // 3. Side Panel: a slanted color panel slides in beside the title (above it on tall frames).
@@ -911,7 +946,9 @@ function chartScene(ctx, S, outro) {
   let c0, c1, base, ch, x, mw, mid;
   if (!tall) { c0 = W * 0.56; c1 = W - Math.max(W * 0.08, 60 * u); base = H * 0.74; ch = H * 0.46; x = Math.max(W * 0.08, 70 * u); mw = (c0 - x - 60 * u) / W; mid = H / 2; }
   else { c0 = W * 0.12; c1 = W * 0.88; base = H * 0.84; ch = H * 0.24; x = W * 0.12; mw = 0.76; mid = H * 0.36; }
-  const hs = [0.32, 0.48, 0.4, 0.62, 0.56, 0.84], n = hs.length;
+  const values = listOf(tx(S, 3), [32, 48, 40, 62, 56, 84]).slice(0, 12);
+  const peak = Math.max(...values) || 1;
+  const hs = values.map(v => .84 * Math.max(0, v) / peak), n = hs.length;
   const slot = (c1 - c0) / n, bw = slot * 0.62;
   line(ctx, c0 - 10 * u, base, c1 + 10 * u, base, kin(S, 0, 0.5, ease.inOutCubic) * fo, rgba(muted, 0.7), 3 * u);
   piece(ctx, { x: c0, y: base - ch, w: c1 - c0, h: ch }, (c) => {
@@ -1071,8 +1108,8 @@ function shutterScene(ctx, S) {
 
 def('Professional', 'pro-block', 'Block Reveal', { texts: ['Team training · Part 1', 'Welcome Aboard', 'Everything you need for your first week'], font: 'Montserrat', colors: ['#1b1f24', '#e4572e', '#1f6f5c', '#5a5f66'], dur: 5 }, (ctx, S) => blockScene(ctx, S, false));
 def('Professional', 'pro-block-end', 'Block Reveal Thanks', { texts: ['Session complete', 'Thanks for Watching', 'Questions? hello@company.com'], font: 'Montserrat', colors: ['#1b1f24', '#e4572e', '#1f6f5c', '#5a5f66'], dur: 6 }, (ctx, S) => blockScene(ctx, S, true));
-def('Professional', 'pro-lesson', 'Lesson Opener', { texts: ['Lesson 01', 'Getting Started', 'Your first spreadsheet, step by step'], font: 'Montserrat', colors: ['#ffffff', '#ffb703', '#a9bcd8', '#0f1e36'], dur: 5 }, (ctx, S) => lessonScene(ctx, S, false));
-def('Professional', 'pro-lesson-end', 'Lesson Complete', { texts: ['Lesson complete', 'Nice work!', 'Up next: Lesson 02 · Formulas'], font: 'Montserrat', colors: ['#ffffff', '#ffb703', '#a9bcd8', '#0f1e36'], dur: 6 }, (ctx, S) => lessonScene(ctx, S, true));
+def('Professional', 'pro-lesson', 'Lesson Opener', { texts: ['Lesson 01', 'Getting Started', 'Your first spreadsheet, step by step'], font: 'Montserrat', colors: ['#ffffff', '#ffb703', '#e1ebfa', '#0f1e36'], dur: 5 }, (ctx, S) => lessonScene(ctx, S, false));
+def('Professional', 'pro-lesson-end', 'Lesson Complete', { texts: ['Lesson complete', 'Nice work!', 'Up next: Lesson 02 · Formulas'], font: 'Montserrat', colors: ['#ffffff', '#ffb703', '#e1ebfa', '#0f1e36'], dur: 6 }, (ctx, S) => lessonScene(ctx, S, true));
 def('Professional', 'pro-panel', 'Side Panel', { texts: ['Quarterly Review', 'Results, plans and next steps', 'Q3 2026'], font: 'Montserrat', colors: ['#16202c', '#2154e8', '#5b6675', '#ff8a3d'], dur: 5 }, (ctx, S) => panelScene(ctx, S, false));
 def('Professional', 'pro-panel-end', 'Side Panel Contact', { texts: ['Thank you', 'hello@company.com', 'www.company.com', 'Get in touch'], font: 'Montserrat', colors: ['#16202c', '#2154e8', '#5b6675', '#ff8a3d'], dur: 6 }, (ctx, S) => panelScene(ctx, S, true));
 def('Professional', 'pro-frame', 'Line Frame', { texts: ['Introduction', 'Module 1 · Getting started'], font: 'Montserrat', colors: ['#ffffff', '#1fd1b9', '#ffffff'], dur: 5 }, (ctx, S) => frameScene(ctx, S, false));
@@ -1082,8 +1119,8 @@ def('Professional', 'pro-bands-end', 'Bold Bands Thanks', { texts: ['Thanks for 
 
 def('Professional', 'pro-agenda', 'Lesson Agenda', { texts: ['In this lesson', 'Opening a new workbook', 'Entering and editing data', 'Saving and sharing your file'], font: 'Montserrat', colors: ['#151826', '#4f46e5', '#6b7080', '#ffffff'], dur: 5 }, (ctx, S) => agendaScene(ctx, S, false));
 def('Professional', 'pro-agenda-end', 'Lesson Recap', { texts: ['Recap', 'Opened a new workbook', 'Entered and edited data', 'Saved and shared your file'], font: 'Montserrat', colors: ['#151826', '#4f46e5', '#6b7080', '#ffffff'], dur: 6 }, (ctx, S) => agendaScene(ctx, S, true));
-def('Professional', 'pro-chart', 'Chart Rise', { texts: ['Quarterly Results', 'Revenue, growth and what comes next', 'Q3 2026'], font: 'Montserrat', colors: ['#ffffff', '#34d399', '#fbbf24', '#9ca3af'], dur: 5 }, (ctx, S) => chartScene(ctx, S, false));
-def('Professional', 'pro-chart-end', 'Chart Rise Thanks', { texts: ['Thank You', 'Questions? finance@company.com', 'Q3 2026'], font: 'Montserrat', colors: ['#ffffff', '#34d399', '#fbbf24', '#9ca3af'], dur: 6 }, (ctx, S) => chartScene(ctx, S, true));
+def('Professional', 'pro-chart', 'Chart Rise', { texts: ['Quarterly Results', 'Revenue, growth and what comes next', 'Q3 2026', '32 48 40 62 56 84'], font: 'Montserrat', colors: ['#ffffff', '#34d399', '#fbbf24', '#9ca3af'], dur: 5 }, (ctx, S) => chartScene(ctx, S, false));
+def('Professional', 'pro-chart-end', 'Chart Rise Thanks', { texts: ['Thank You', 'Questions? finance@company.com', 'Q3 2026', '32 48 40 62 56 84'], font: 'Montserrat', colors: ['#ffffff', '#34d399', '#fbbf24', '#9ca3af'], dur: 6 }, (ctx, S) => chartScene(ctx, S, true));
 def('Professional', 'pro-number', 'Chapter Number', { texts: ['02', 'Chapter Two', 'Working with formulas'], font: 'Montserrat', colors: ['#ffffff', '#f97316', '#ffffff', '#a1a1aa'], dur: 5 }, (ctx, S) => numberScene(ctx, S, false));
 def('Professional', 'pro-number-end', 'Chapter Complete', { texts: ['02', 'Chapter complete', 'Next up: Chapter 03 · Charts'], font: 'Montserrat', colors: ['#ffffff', '#f97316', '#ffffff', '#a1a1aa'], dur: 6 }, (ctx, S) => numberScene(ctx, S, true));
 def('Professional', 'pro-monogram', 'Monogram', { texts: ['YC', 'Your Company', 'Design · Strategy · Growth'], brandTexts: { 0: 'initials', 1: 'company' }, font: 'Montserrat', colors: ['#7c3aed', '#ffffff', '#111827', '#6b7280'], dur: 5 }, (ctx, S) => monogramScene(ctx, S, false));
@@ -1319,8 +1356,117 @@ def('Professional', 'lt-pro-monogram', 'Monogram Lower Third', { texts: ['YC', '
 def('Professional', 'lt-pro-shutter', 'Shutter Lower Third', { texts: ['Jamie Fox', 'Event host'], font: 'Montserrat', colors: ['#1f2933', '#1f2933', '#3e4c59', '#e11d48', '#fdf6e3'] }, ltShutter);
 
 
+// Original cover artwork. Keep the illustration as a movable piece and each
+// text line independently editable on the timeline.
+def('Openers', 'studio-wave', 'Soundcheck', { font: 'Space Grotesk', texts: ['Off Record','EPISODE 24','With Nina Cole'], colors: ['#fff7e8','#ff996e','#e7cee6'] }, (ctx,S) => {
+  const { W,H,u,t } = S, x = 0.09*W, y = H/2;
+  const k = inout(S,0,0.7,0.45);
+  piece(ctx, { x, y:y+88*u, w:0.82*W,h:260*u }, () => {
+    for (let i=0;i<88;i++) {
+      const v = i/87;
+      const level = Math.abs(Math.sin(13*v+0.65*t)*Math.cos(4*v-t) + 0.32*Math.sin(51*v+3*t));
+      const h = (5+92*level*Math.sin(Math.PI*v))*u*k;
+      ctx.fillStyle = col(S,1);
+      ctx.fillRect(x+v*0.81*W,y+218*u-h,0.005*W,2*h);
+    }
+  });
+  animText(ctx,S,tx(S,1),x,y-271*u,{font:'Inter',size:41,align:'left',color:col(S,1),spacing:0.17,maxWidth:0.82});
+  animText(ctx,S,tx(S,0),x,y-129*u,{font:'Space Grotesk',size:193,align:'left',color:col(S,0),anim:'mask',delay:0.12,maxWidth:0.82});
+  animText(ctx,S,tx(S,2),x,y+26*u,{font:'Inter',size:54,weight:400,align:'left',color:col(S,2),delay:0.32,maxWidth:0.82});
+});
+
+def('Openers', 'studio-candles', 'Candlelight', { font:'Caveat',texts:['Happy birthday, Mia','JULY 18   /   2026'],colors:['#fff2da','#ffb987','#ff8796'] }, (ctx,S) => {
+  const {W,H,u,t}=S, x=W/2, y=H/2;
+  piece(ctx,{x:x-104*u,y:y-300*u,w:208*u,h:162*u},()=>{
+    ctx.globalAlpha = inout(S);
+    for (let i=-1;i<=1;i++) {
+      const cx=x+i*70*u, top=y-(i?222:256)*u;
+      ctx.fillStyle=col(S,i?2:1);
+      ctx.fillRect(cx-12*u,top,24*u,y-138*u-top);
+      ctx.fillStyle=col(S,1);
+      ctx.beginPath();
+      ctx.ellipse(cx,top-28*u,9*u,(17+3*Math.sin(t*6+i))*u,0.2*Math.sin(t*5+i),0,2*Math.PI);
+      ctx.fill();
+    }
+  });
+  animText(ctx,S,tx(S,0),x,y+10*u,{font:'Caveat',size:174,color:col(S,0),maxWidth:0.84,anim:'up',stagger:0,delay:0.18});
+  animText(ctx,S,tx(S,1),x,y+175*u,{font:'Inter',size:42,color:col(S,1),spacing:0.14,maxWidth:0.82,delay:0.4});
+});
+
+def('Openers', 'studio-album', 'Album Cover', {font:'Playfair Display',texts:['Lake days','THE JOHNSONS','Summer 2026'],colors:['#fff3d6','#efbd7c']}, (ctx,S)=>{
+  const {W,H,u}=S, x=W/2, y=H/2;
+  const k=inout(S,0,0.85);
+  for(const side of [-1,1]) line(ctx,x-W*0.38,y+side*H*0.365,x+W*0.38,y+side*H*0.365,k,col(S,1),3*u);
+  animText(ctx,S,tx(S,1),x,y-204*u,{font:'Inter',size:38,color:col(S,1),spacing:0.21,maxWidth:0.8});
+  animText(ctx,S,tx(S,0),x,y-16*u,{font:'Playfair Display',size:188,color:col(S,0),maxWidth:0.82,anim:'mask',delay:0.15});
+  animText(ctx,S,tx(S,2),x,y+192*u,{font:'Caveat',size:78,color:col(S,1),delay:0.42,maxWidth:0.8});
+});
+
+def('Openers','studio-ridge','Ridgeline',{font:'Playfair Display',texts:['Northbound','ICELAND   /   64° N'],colors:['#f4f2e9','#98c8d3']},(ctx,S)=>{
+  const {W,H,u}=S, x=W/2, y=H*0.42;
+  piece(ctx,{x:0,y:H*0.64,w:W,h:H*0.36},()=>{
+    const k=inout(S,0,1.3);
+    ctx.strokeStyle=col(S,1);
+    ctx.lineWidth=2*u;
+    for(let i=0;i<16;i++) {
+      ctx.globalAlpha=k*(0.6-i*0.03);
+      ctx.beginPath();
+      for(let j=0;j<=150;j++){
+        const v=j/150, a=v*8+i*0.045+S.t*0.045;
+        const h=0.786+i*0.017+0.084*Math.sin(a)+0.034*Math.cos(2.7*a)+0.012*Math.sin(a*6.5);
+        ctx.lineTo(v*W,H*h);
+      }
+      ctx.stroke();
+    }
+  });
+  animText(ctx,S,tx(S,0),x,y,{font:'Playfair Display',size:152,weight:400,color:col(S,0),maxWidth:0.82,inDur:1.1});
+  animText(ctx,S,tx(S,1),x,y-142*u,{font:'Inter',size:36,color:col(S,1),spacing:0.24,maxWidth:0.82,delay:0.3});
+});
+
 // The titles the Sequences are built from; they are found by id but are not listed in the Titles tab.
-TT.push(...SEQ_TITLES);
-export const TITLES = TT;
-export const TITLE_CATS = [...new Set(TT.filter((t) => !t.seq).map((t) => t.cat))];
+TT.push(...SEQ_TITLES, ...EDITORIAL_TITLES);
+TT.push({
+  id: 'kinetic-bold', name: 'Kinetic Bold', cat: 'Sequences', seq: true, dur: 4,
+  texts: ['MAKE', 'IT', 'HAPPEN'], font: 'Anton',
+  colors: ['#fff5d9', '#ff613c', '#e0fc51', '#15151a'], draw: kineticBold,
+  // All three words rest after the rise and before the exit.
+  held: (t, d) => t >= 1.28 * Math.min(1,d/2.2) && t < d - .43 * Math.min(1,d/2.2),
+});
+// Saved clips resolve against TT, including the four discontinued designs.
+// Library consumers (including Favorites and the assistant) see only current titles.
+// Keep previous renderer IDs for timelines already saved on disk.
+const redesigns = {
+  'game-hearts': [hearts, ['#fff5de','#ff4671','#8f2f65','#92f5ee']],
+  'game-loading': [loading, ['#ffffff','#64f8c8','#26495b','#d7e5ec']],
+  'game-glitch': [glitch, ['#ffffff','#22eddf','#ff498c']],
+  'game-versus': [versus, ['#ffffff','#b72544','#2055af','#fff2db']],
+  'travel-flight': [route,['#ffffff','#ffc56d']],
+  'travel-map-fold': [route,['#263735','#b13426']],
+  'travel-stamp': [stamp,['#282320','#a43525']],
+  'news-weather': [forecast,['#ffffff','#85e2fc','#155495','#183959']],
+};
+for(const scene of SEQ_TITLES) {
+  const key=scene.id.slice(4).replace(/-end$/, '');
+  if(!Object.hasOwn(redesigns,key)) continue;
+  const [draw,colors]=redesigns[key];
+  TT.push({...scene,id:scene.id+'-motion',colors,
+    draw:(ctx,S)=>draw(ctx,S,key==='travel-map-fold',scene.id.endsWith('-end'))});
+}
+for(const [id,name,texts,colors,draw] of [
+  ['travel-notes','Travel Journal',['Venice','Along the Grand Canal','Travel journal   /   Italy'],['#222f34','#a33a28'],(c,S)=>journal(c,S,true)],
+  ['daily-notes','Vlog Journal',['Sunday reset','A morning by the water','Day 12   /   June 16'],['#243539','#9f4426'],(c,S)=>journal(c,S,false)],
+  ['chapter-book','Chapter Number',['02','Chapter Two','Working with formulas'],['#162944','#173e69','#ffbb48'],chapterCard],
+  ['logo-orbit','Logo Reveal · Orbit',['AB','Atelier Blue'],['#101d27','#77ead8'],(c,S)=>logoMark(c,S,'orbit')],
+  ['logo-shutter','Logo Reveal · Shutter',['AB','Atelier Blue'],['#fff6dc','#ad3527'],(c,S)=>logoMark(c,S,'shutter')],
+]) TT.push({id,name,texts,colors,draw,seq:true,cat:'Sequences',dur:5,font:'Inter'});
+
+TT.push(...SOCIAL_PLAYFUL_TITLES, ...STARTER_COVERS);
+
+const retired = new Set(['open-gradient', 'open-chrome', 'fun-rainbow', 'basic-wave', 'pro-number']);
+export const TITLES = TT.filter(t => !retired.has(t.id));
+export const titleCategory = cat => ({ Basic:'Essential', Fun:'Playful' }[cat] ?? cat);
+export const TITLE_CATS = [...new Set([
+  ...TITLES.filter(t => !t.seq).map(t => titleCategory(t.cat)),
+  ...COLLECTION_TITLES.map(t => titleCategory(t.role)),
+])];
 export const titleById = (id) => TT.find((t) => t.id === id);

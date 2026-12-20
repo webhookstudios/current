@@ -4,3 +4,6 @@ tests/media/
 tests/out/
 vendor/mac/
 .tools/
+rust/**/target/
+.DS_Store
+node_modules

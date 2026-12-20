@@ -27,6 +27,25 @@ try {
   check(chip() === 'Acme', `chip shows the kit in use (${chip()})`);
   UB.openBrandKits(); await wait(500);
   check(document.querySelectorAll('.bk-item').length === 2, 'Brand kits window lists both kits');
+  const sample = document.querySelector('.bk-sample');
+  const sampleCtx = sample.getContext('2d');
+  const samplePixel = (x,y) => [...sampleCtx.getImageData(x,y,1,1).data].slice(0,3).join();
+  const headingPixels = () => sampleCtx.getImageData(42,120,361,70).data;
+  const sampleButton = name => [...document.querySelectorAll('.bk-proof-head button')].find(btn=>btn.textContent===name);
+  check(samplePixel(10,10)==='230,57,70' && samplePixel(620,10)==='69,123,157' &&
+    samplePixel(620,340)==='244,162,97','sample uses all three kit colors');
+  check(document.querySelector('.bk-logo img').naturalWidth > 0 &&
+    samplePixel(505,122)!=='69,123,157','uploaded logo appears on the sample');
+  const sampleWithKit = sample.toDataURL();
+  sampleButton('Original').click();
+  check(samplePixel(10,10)==='48,56,97' && sample.toDataURL()!==sampleWithKit,'Original comparison');
+  sampleButton('With kit').click();
+  const headingBefore = headingPixels();
+  const fonts = document.querySelector('.bk-edit select');
+  fonts.value='Playfair Display'; fonts.dispatchEvent(new Event('change'));
+  check(headingPixels().some((v,i)=>v!==headingBefore[i]), 'heading font changes the preview');
+  fonts.value='Poppins'; fonts.dispatchEvent(new Event('change'));
+  check(sample.toDataURL()===sampleWithKit,'With kit restores identical sample');
   await shot('brand-1-window');
   document.querySelector('.modal .modal-f .btn.primary').click(); await wait(200);
   // a professional title takes the kit's colors and font
@@ -73,6 +92,20 @@ try {
   // library title previews follow the kit
   (await import(base + 'ui/library.js')).setTab('title'); await wait(500);
   await shot('brand-2-library');
+  UB.openBrandKits();
+  const deleteKit = () => document.querySelector('.bk-actions .danger').click();
+  const confirmDelete = () => [...document.querySelectorAll('.modal-back')].at(-1).querySelector('.modal-f .primary').click();
+  deleteKit();
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  check(B.brand.kits.length===2 && !!document.querySelector('.bk-edit') &&
+    document.querySelectorAll('.modal-back').length===1,'cancel keeps the kit and its editor open');
+  deleteKit(); confirmDelete(); await wait(400);
+  check(B.brand.kits.length===1 && B.activeKit()?.id===b.id && !document.querySelector('.bk-list').textContent.includes('Acme'), 'confirmed delete selects the remaining kit');
+  let persisted = await window.native.brandLoad();
+  check(persisted.kits.length===1 && persisted.active===b.id, 'deletion persisted');
+  deleteKit(); confirmDelete(); await wait(400);
+  persisted = await window.native.brandLoad();
+  check(!persisted.enabled && persisted.active===null && persisted.kits.length===0 && chip()==='Brand off', 'deleting the last kit turns branding off');
 } catch (e) { bad++; console.error('[test] ERROR', e.stack); }
 B.brand.kits.splice(0); B.brand.enabled = false; B.brand.active = null; B.saveBrand();
 await wait(400);

@@ -1,3 +1,5 @@
+import { editorReady } from '../src/js/app.js';
+await editorReady;
 // The Assistant panel inside Current, with a scripted Claude (CURRENT_FAKE_CLAUDE) instead of the real
 // one: the key setup (kept encrypted), the first-use note, a request that edits (one undo step, the
 // steps shown live, usage and Undo all), what is sent to Claude (model, fallbacks, caching, tools,

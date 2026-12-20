@@ -1,3 +1,4 @@
+import { chalkLesson } from './classroom.js';
 // Education mid-rolls: short full-screen pieces for the middle of a lesson (a key term, a quick quiz,
 // a recap...). Every word is editable text, every part can be moved, and each works in 16:9, 9:16 and 1:1.
 import {
@@ -5,6 +6,8 @@ import {
   wrapO, measure, animText, drawText, piece, line, roundRect, growRect, traceRect, ease, clamp, rgba,
   K, area, fo, header, para, column, TIMER, clock,
 } from './scenekit.js';
+
+import { lessonCard } from './editorial.js';
 
 const L = [];
 const seq = (id, name, theme, o, draw) => L.push({ id, name, cat: 'Education', dur: 6, bg: TH[theme].bg, colors: TH[theme].c, ...o, draw });
@@ -893,11 +896,30 @@ seq('myth', 'Myth vs Fact', 'paper', { dur: 7, sfx: [['sfx-error', 1.2], ['sfx-d
 seq('cause', 'Cause and Effect', 'mint', { dur: 7, sfx: swipe, texts: ['Cause and effect', 'Cause', 'A week of heavy rain', 'Effect', 'Rivers flood the valley'] }, causeEffect);
 seq('qotd', 'Question of the Day', 'lilac', { sfx: pop, texts: ['Question of the day', 'If you could invent one thing, what would it be?', 'Mon', '14'] }, questionDay);
 seq('summary', 'In Summary', 'navy', { dur: 7, sfx: swipe, texts: ['In summary', 'Energy can’t be made or destroyed', 'It changes from one form to another', 'Some is always lost as heat'] }, (c, S) => pointCards(c, S, 'summary'));
-seq('lab', 'Lab Activity', 'mint', { dur: 7, sfx: pop, texts: ['Lab activity', 'Make a simple volcano', 'Baking soda', 'Vinegar', 'Food colouring'] }, (c, S) => markRows(c, S, { icon: 'flask', mark: 'dot', boxed: true }));
+seq('lab', 'Lab Activity', 'mint', { dur: 7, sfx: pop, texts: ['Lab activity', 'Make a simple volcano', 'Baking soda', 'Vinegar', 'Food coloring'] }, (c, S) => markRows(c, S, { icon: 'flask', mark: 'dot', boxed: true }));
 seq('remember', 'Remember This', 'sun', { sfx: pop, texts: ['Remember', 'Always show your working, even when the answer seems obvious.'] }, rememberNote);
 
 // Retired in 1.6 (its bars could not show a real class's answers); kept out of the library so
 // projects that already use it still show it.
 seq('poll', 'Quick Poll', 'navy', { retired: true, dur: 7, sfx: swipe, texts: ['Quick poll', 'Which topic should we cover next?', 'Volcanoes', 'Oceans', 'Space', '48 32 20'] }, poll);
 
-export const EDU_SEQS = L;
+const editorial = {
+  'formula': ['formula', '#f4f0e6', '#254c46'],
+  'blank': ['blank', '#eff4ee', '#245543'],
+  'fun-fact': ['fact', '#f8f0db', '#863e1b'],
+};
+export const EDU_SEQS = L.flatMap(scene => {
+  const style = editorial[scene.id];
+  if (!style) return [scene];
+  const [mode, background, accent] = style;
+  const colors = [ '#20282a', accent, accent, '#415351' ];
+  return [{ ...scene, retired: true }, {
+    ...scene, titleId: 'seq-edu-' + scene.id + '-schoolhouse',
+    bg: ['bg-blackboard', '#153e37'], colors: ['#fffbed','#ffe178','#9cf2d8'],
+    draw: (ctx,S) => chalkLesson(ctx,S,mode),
+  }, { ...scene, colors, id: scene.id + '-paper', name: scene.name + ' · Paper',
+    titleId: 'seq-edu-' + scene.id + '-editorial',
+    bg: ['bg-white', background],
+    draw: (ctx, S) => lessonCard(ctx, S, mode),
+  }];
+});

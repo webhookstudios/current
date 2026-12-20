@@ -6,6 +6,8 @@ import {
   roundRect, growRect, ease, clamp, rgba, K, area, fo, para, column, block, beside,
 } from './scenekit.js';
 
+import { drawScenePhoto } from './photo-scenes.js';
+
 const L = [];
 const seq = (id, name, role, theme, o, draw) => L.push({ id, name, cat: 'Travel', role, dur: role === 'intro' ? 5 : 6, bg: TH[theme].bg, colors: TH[theme].c, ...o, draw });
 
@@ -28,7 +30,7 @@ const label = (text, k, delay = 0.1, extra = {}) => ({ text, o: TY.label, color:
 const big = (f, wide, tall = wide * 0.86, sq = wide * 0.74) => (f.tall ? tall : f.square ? sq : wide);
 // Pick a picture from words: plane, train, bus, car (a pin), boat (a pin).
 const modeIcon = (t) => (/fl[yi]|plane|air/i.test(t) ? 'plane' : /train|rail/i.test(t) ? 'train' : /bus|coach/i.test(t) ? 'bus' : 'pin');
-const skyIcon = (t) => (/rain|shower/i.test(t) ? 'rain' : /storm|thunder/i.test(t) ? 'bolt' : /cloud|grey|overcast|fog/i.test(t) ? 'cloud' : /night|clear night/i.test(t) ? 'moon' : 'sun');
+const skyIcon = (t) => (/rain|shower/i.test(t) ? 'rain' : /storm|thunder/i.test(t) ? 'bolt' : /cloud|gray|grey|overcast|fog/i.test(t) ? 'cloud' : /night|clear night/i.test(t) ? 'moon' : 'sun');
 
 // A five-point star, full or part-filled (for ratings).
 function star(c, x, y, r, fill, color, empty) {
@@ -252,8 +254,8 @@ function suitcase(ctx, S) {
   }));
 }
 
-// Polaroids: three photos drop in at angles with handwritten captions, then the title.
-function polaroids(ctx, S) {
+// Instant Photo Triptych: three photos drop in at angles with handwritten captions, then the title.
+function instantPhotoTriptych(ctx, S, photographs = false) {
   const f = frame(S), u = f.u, k = K(S), { cw } = area(f), mw = cw / f.W, n = 3;
   const pw = Math.min((cw - 40 * u) / 3, (f.tall ? 300 : 360) * u), ph = pw * 1.18, grads = [['#8ecae6', '#f6d6a8'], ['#e76f51', '#f4a261'], ['#3a0ca3', '#f72585']];
   const to = { ...SCRIPT, size: big(f, 110) }, t = wrapO(ctx, S, tx(S, 0), to, mw), mt = measure(ctx, S, t, to);
@@ -265,10 +267,12 @@ function polaroids(ctx, S) {
         c.globalAlpha = fo(S); c.save(); c.translate(cx, cy - (1 - Math.min(1, kk)) * 200 * u); c.rotate(rot * kk);
         c.shadowColor = 'rgba(0,0,0,0.22)'; c.shadowBlur = 24 * u; c.shadowOffsetY = 8 * u; c.fillStyle = '#ffffff'; c.fillRect(-pw / 2, -ph / 2, pw, ph); c.shadowColor = 'transparent';
         const m = pw * 0.07, iw = pw - m * 2, g = c.createLinearGradient(0, -ph / 2, 0, -ph / 2 + iw); g.addColorStop(0, grads[i][0]); g.addColorStop(1, grads[i][1]);
-        c.fillStyle = g; c.fillRect(-pw / 2 + m, -ph / 2 + m, iw, iw);
+        c.fillStyle = photographs ? '#d3d0c9' : g;
+        c.fillRect(-pw / 2 + m, -ph / 2 + m, iw, iw);
+        if (photographs || S.photos?.[i]) drawScenePhoto(c, photographs ? ['shore', 'venice', 'dusk'][i] : null, -pw / 2 + m, -ph / 2 + m, iw, iw, 1, S.photos?.[i], S.params?.photoCrops?.[i]);
         drawText(c, S, tx(S, 2 + i), 0, -ph / 2 + m + iw + (ph - iw - m) / 2, { ...HAND, size: (pw / u) * 0.14, color: '#374151', align: 'center', maxWidth: (iw * 0.95) / S.W, ...still0 });
         c.restore();
-      });
+      }, 'image');
     } }],
     [mt.h, (y) => animText(ctx, S, t, f.W / 2, y + mt.h / 2, { ...to, color: k.ink, anim: 'up', delay: 0.9, maxWidth: mw })],
     [40 * u, (y) => animText(ctx, S, tx(S, 1), f.W / 2, y + 20 * u, { ...TY.body, color: k.muted, anim: 'fade', delay: 1.3, maxWidth: mw })],
@@ -578,7 +582,7 @@ function rating(ctx, S) {
 // ================= the list =================
 const sw = [['sfx-swipe', 0.1]], pop = [['sfx-pop', 0.15]], wh = [['sfx-whoosh', 0.1]];
 seq('stamp', 'Passport Stamp', 'intro', 'paper', { sfx: [['sfx-hit', 0.3]], texts: ['Lisbon', '12 · 05 · 2026', 'Travel Diary', 'Five days on the Atlantic coast'] }, stampOpen);
-seq('stamp-end', 'Passport Stamp Sign-off', 'outro', 'paper', { sfx: [['sfx-hit', 0.3]], texts: ['Home', '19 · 05 · 2026', 'Until Next Time', 'Thanks for travelling with us'] }, stampOpen);
+seq('stamp-end', 'Passport Stamp Sign-off', 'outro', 'paper', { sfx: [['sfx-hit', 0.3]], texts: ['Home', '19 · 05 · 2026', 'Until Next Time', 'Thanks for traveling with us'] }, stampOpen);
 seq('boarding', 'Boarding Pass', 'intro', 'sky', { sfx: [['sfx-whoosh', 0.1], ['sfx-ding', 1.2]], texts: ['Boarding pass', 'NYC', 'New York', 'LIS', 'Lisbon', 'Flight', 'CR 202', 'Gate', 'B12', 'Seat', '14A'] }, boarding);
 seq('boarding-end', 'Boarding Pass Sign-off', 'outro', 'sky', { sfx: wh, texts: ['Thanks for flying with us', 'LIS', 'Lisbon', 'NYC', 'New York', 'Flight', 'CR 203', 'Gate', 'A4', 'Seat', '22C'] }, boarding);
 seq('postcard', 'Postcard', 'intro', 'beach', { sfx: wh, texts: ['Greetings from', 'Santorini', 'Wish you were here!'] }, postcard);
@@ -595,8 +599,8 @@ seq('map-fold', 'Map Unfold', 'intro', 'ocean', { sfx: [['sfx-swipe', 0.1], ['sf
 seq('map-fold-end', 'Map Unfold Sign-off', 'outro', 'ocean', { sfx: sw, texts: ['Journey Complete', 'Next stop: you decide', 'Europe by rail'] }, mapFold);
 seq('suitcase', 'Suitcase', 'intro', 'sand', { sfx: [['sfx-boing', 0.3], ['sfx-pop', 0.75], ['sfx-pop', 0.9]], texts: ['Pack Your Bags', 'Weekend getaways on a budget', 'New series'] }, suitcase);
 seq('suitcase-end', 'Suitcase Sign-off', 'outro', 'sand', { sfx: [['sfx-boing', 0.3]], texts: ['Unpacking Next Week', 'Thanks for watching', 'See you soon'] }, suitcase);
-seq('polaroids', 'Polaroids', 'intro', 'navy', { sfx: [['sfx-shutter', 0.1], ['sfx-shutter', 0.3], ['sfx-shutter', 0.5]], texts: ['Summer Memories', 'Our trip in pictures', 'Beach', 'Old town', 'Sunset'] }, polaroids);
-seq('polaroids-end', 'Polaroids Sign-off', 'outro', 'navy', { sfx: [['sfx-shutter', 0.1]], texts: ['Thanks for Watching', 'More photos on our page', 'Beach', 'Old town', 'Sunset'] }, polaroids);
+seq('polaroids', 'Instant Photo Triptych', 'intro', 'navy', { sfx: [['sfx-shutter', 0.1], ['sfx-shutter', 0.3], ['sfx-shutter', 0.5]], texts: ['Summer Memories', 'Our trip in pictures', 'Beach', 'Old town', 'Sunset'] }, instantPhotoTriptych);
+seq('polaroids-end', 'Instant Photo Triptych Sign-off', 'outro', 'navy', { sfx: [['sfx-shutter', 0.1]], texts: ['Thanks for Watching', 'More photos on our page', 'Beach', 'Old town', 'Sunset'] }, instantPhotoTriptych);
 // Mid-rolls
 seq('destination', 'Destination', 'mid', 'ocean', { sfx: [['sfx-drop', 0.2]], texts: ['Today we’re in', 'Kyoto', 'Japan', 'Temples, gardens and the best tofu you’ll ever eat'] }, destination);
 seq('packing', 'Packing List', 'mid', 'sand', { dur: 7, sfx: [['sfx-click', 0.4], ['sfx-click', 0.55], ['sfx-click', 0.7], ['sfx-click', 0.85]], texts: ['Packing list', 'Passport', 'Phone charger', 'Rain jacket', 'Walking shoes', 'Sunscreen', 'Travel adapter'] }, packing);
@@ -607,7 +611,7 @@ seq('tip', 'Travel Tip', 'mid', 'sand', { dur: 7, texts: ['Travel tip', 'Buy a d
 seq('weather', 'Weather Check', 'mid', 'sky', { sfx: wh, texts: ['Weather today', '24°', 'Sunny', 'Pack sunscreen and a hat'] }, weatherCheck);
 seq('getting-there', 'Getting There', 'mid', 'navy', { dur: 7, sfx: sw, texts: ['Getting there', 'Fly', '2 h 30 min', 'Train', '6 hours', 'Bus', '9 hours'] }, gettingThere);
 seq('must-see', 'Must-See Spots', 'mid', 'ocean', { dur: 7, sfx: pop, texts: ['Must-see spots', 'The river tower', 'A fortress on the water', 'The old quarter', 'Lanes full of music', 'The hill palaces', 'A short train ride away'] }, (c, S) => threeCards(c, S, {}));
-seq('food', 'Food to Try', 'mid', 'paper', { dur: 7, sfx: pop, texts: ['Food to try', 'Custard tarts', 'Warm, flaky and sweet', 'Grilled sardines', 'A summer favourite', 'Pork sandwich', 'The perfect quick lunch'] }, (c, S) => threeCards(c, S, { icon: 'bowl' }));
+seq('food', 'Food to Try', 'mid', 'paper', { dur: 7, sfx: pop, texts: ['Food to try', 'Custard tarts', 'Warm, flaky and sweet', 'Grilled sardines', 'A summer favorite', 'Pork sandwich', 'The perfect quick lunch'] }, (c, S) => threeCards(c, S, { icon: 'bowl' }));
 seq('good-know', 'Good to Know', 'mid', 'forest', { dur: 7, sfx: sw, texts: ['Good to know', 'Money', 'Euro (€)', 'Plugs', 'Type F, 230 V', 'Language', 'Portuguese'] }, goodToKnow);
 seq('timezone', 'Time Difference', 'mid', 'navy', { dur: 7, sfx: [['sfx-tick', 0.5]], texts: ['Time difference', 'Home', '9:00', 'Tokyo', '22:00', '+13 hours'] }, timeZones);
 seq('gem', 'Hidden Gem', 'mid', 'navy', { sfx: [['sfx-magic', 0.3]], texts: ['Hidden gem', 'The Grace Viewpoint', 'The best sunset in town, without the crowds'] }, hiddenGem);
@@ -619,4 +623,62 @@ seq('recap', 'Day Recap', 'mid', 'forest', { dur: 7, sfx: [['sfx-ding', 0.5]], t
 seq('next-stop', 'Next Stop', 'mid', 'navy', { sfx: wh, texts: ['Next stop', 'Porto', 'Three hours north by train'] }, nextStop);
 seq('rating', 'Our Rating', 'mid', 'sand', { dur: 7, sfx: [['sfx-pop', 0.6], ['sfx-pop', 0.72], ['sfx-pop', 0.84], ['sfx-pop', 0.96], ['sfx-pop', 1.08]], texts: ['Our rating', 'Casa Azul Guesthouse', '4.5', 'Great value and friendly hosts'] }, rating);
 
-export const TRAVEL_SEQS = L;
+function photoTitle(ctx, S, { serif = false, postcard = false } = {}) {
+  const f = frame(S), u = f.u, { cw, x0 } = area(f);
+  const accent = postcard ? '#962e21' : '#c9e7e6';
+  const ink = postcard ? '#1c2831' : '#ffffff';
+  const main = postcard ? 1 : 0;
+  const labelIndex = postcard ? 0 : 2;
+  const details = postcard ? 2 : 1;
+  const font = serif ? 'Playfair Display' : 'Inter';
+  const opts = { font, size: big(f, 130, 104, 106), weight: serif ? 400 : 800 };
+  const headline = wrapO(ctx, S, tx(S, main), opts, (cw - 96*u)/f.W);
+  const m = measure(ctx, S, headline, opts);
+  const h = m.h + 238*u, y = f.H * (postcard ? 0.67 : 0.64) - h/2;
+  const x = x0 + 42*u;
+  const textWidth = (cw - 84*u)/f.W;
+  const appear = kin(S, 0.15, 0.55) * fo(S);
+  growRect(ctx, x0, y, cw, h, appear, 'l', postcard ? '#fbf0dd' : '#14202a');
+  growRect(ctx, x0, y, cw, 5*u, appear, 'l', accent);
+  animText(ctx, S, tx(S, labelIndex), x, y + 51*u, { ...TY.label, size: 38, color: accent, align: 'left', maxWidth: textWidth, delay: 0.4 });
+  animText(ctx, S, headline, x, y + 91*u + m.h/2, { ...opts, color: ink, align: 'left', maxWidth: textWidth, anim: 'up', delay: 0.44 });
+  animText(ctx, S, tx(S, details), x, y + m.h + 153*u, { ...TY.body, size: 42, color: ink, align: 'left', maxWidth: textWidth, anim: 'fade', delay: 0.7 });
+}
+
+function checkInCard(ctx, S) {
+  const f = frame(S), u = f.u, k = K(S), { cw } = area(f);
+  const x = (f.W - cw)/2, y = f.H * 0.49, w = cw;
+  const width = w / f.W;
+  const layout = [
+    [TY.label, 40, k.acc],
+    [TY.big, 92, k.ink],
+    [TY.body, 44, k.muted],
+  ];
+  growRect(ctx, x, y - 157*u, w, 5*u, kin(S, 0, 0.5) * fo(S), 'l', k.acc);
+  layout.forEach(([style, size, color], i) => {
+    animText(ctx, S, tx(S, i), x, y + [-89, 0, 99][i]*u,
+      { ...style, size, color, align: 'left', maxWidth: width, anim: 'up', delay: 0.22 + i*0.13 });
+  });
+}
+
+// Preserve the original title IDs for existing projects. Refreshed packs get
+// new title IDs while keeping their library IDs and saved favorites.
+const updates = {
+  boarding: { bg: ['bg-photo-flight'], colors: ['#132b3b','#183c56','#44747e','#46576a','#ffffff','#ffffff'] },
+  postcard: { bg: ['bg-photo-venice'], draw: (ctx, S) => photoTitle(ctx, S, { serif: true, postcard: true }) },
+  road: { bg: ['bg-photo-highway'], draw: photoTitle },
+  peaks: { bg: ['bg-photo-alpine'], draw: (ctx, S) => photoTitle(ctx, S, { serif: true }) },
+  polaroids: { bg: ['bg-charcoal', '#1a2834'], draw: (ctx, S) => instantPhotoTriptych(ctx, S, true) },
+  weather: { bg: ['bg-navy', '#142534'], colors: ['#f5fafc','#b7d9e9','#ffd58b','#d5e1e9','#ffffff','#111827'] },
+  checkin: { bg: ['bg-white', '#f6f3ec'], draw: checkInCard },
+};
+const revised = L.flatMap(old => {
+  const update = updates[old.id.replace(/-end$/, '')];
+  if (!update) return [old];
+  const texts = old.id.startsWith('postcard') ? old.texts.map(t => t === 'Santorini' ? 'Venice' : t)
+    : old.id.startsWith('peaks') ? old.texts.map(t => t === 'Into the Alps' ? 'Into the Tatras' : t)
+    : old.texts;
+  return [{ ...old, retired: true }, { ...old, ...update, texts, titleId: 'seq-travel-' + old.id + '-editorial' }];
+});
+
+export const TRAVEL_SEQS = revised;

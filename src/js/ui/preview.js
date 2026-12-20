@@ -1,30 +1,45 @@
 // Preview panel: rendered output, transport controls, and on-canvas move/scale/rotate handles.
 import { h, icon, fmtTime, clamp, IS_MAC } from '../util.js';
-import { segmentedFor } from './widgets.js';
-import { store, selectedClips, projectDuration, checkpoint, changed, mediaById } from '../state.js';
-import { app } from '../actions.js';
+import { segmentedFor, showMenu } from './widgets.js';
+import { store, selectedClips, projectDuration, checkpoint, changed, mediaById, trackById, edit } from '../state.js';
+import { app, deleteSelected } from '../actions.js';
 import { images } from '../engine/media.js';
+import { ARROW_CALLOUT, arrowPieceKey, arrowPoints } from '../templates/callout-arrow.js';
 import { drawTemplateTo } from '../engine/renderer.js';
+import { keyTime, setClipTransform, transformAt } from '../engine/keyframes.js';
 
-let stage, frame, canvas, overlay, playBtn, tcCur, tcDur, meterL, scrubFill, busyEl, qualitySel;
+let stage, frame, canvas, overlay, playBtn, tcCur, tcDur, meterL, meterText, scrubFill, busyEl, qualitySel;
 
 export function initPreview(el, compositorCanvas) {
   canvas = compositorCanvas;
   canvas.className = 'out';
   overlay = h('div.overlay');
   frame = h('div.frame', canvas, overlay);
+  frame.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.part')) clearPieceSelection();
+  }, true);
   busyEl = h('div.busy.hidden', h('div.spinner'), h('span'));
+  const preparing = h('div.busy.hidden', { role: 'status' }, h('div.spinner'), 'Preparing preview…');
   const scrub = h('div.scrub', scrubFill = h('i'));
   scrub.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    app.player.beginScrub();
     const go = (ev) => { const r = scrub.getBoundingClientRect(); app.player.seek(clamp((ev.clientX - r.left) / r.width) * Math.max(0.01, projectDuration())); };
     go(e);
-    const up = () => { removeEventListener('pointermove', go); removeEventListener('pointerup', up); };
+    const up = () => {
+      app.player.endScrub();
+      removeEventListener('pointermove', go);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+    };
     addEventListener('pointermove', go); addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
   });
-  stage = h('div.stage', frame, busyEl, scrub);
+  stage = h('div.stage', frame, preparing, busyEl, scrub);
   playBtn = h('button.ibtn.play', { 'data-tip': 'Play / Pause (Space)', class: 'ibtn play tip-up', onclick: () => app.player.toggle() }, icon('play', 18));
   tcCur = h('b'); tcDur = h('span');
   meterL = h('i');
+  meterText = h('span.meter-readout', '−∞ dBFS');
   qualitySel = h('select', { title: 'Preview quality', onchange: () => { app.player.scale = +qualitySel.value; app.player.requestRender(); } },
     [['1', 'Full'], ['0.5', '1/2'], ['0.25', '1/4']].map(([v, t]) => h('option', { value: v, selected: v === '0.5' }, t)));
   const fps = () => store.project.fps || 30;
@@ -36,16 +51,17 @@ export function initPreview(el, compositorCanvas) {
     h('button.ibtn.tip-up', { 'data-tip': 'Next frame (→)', onclick: () => app.player.seek(store.time + 1 / fps()) }, icon('next', 16)),
     h('button.ibtn.tip-up', { 'data-tip': 'Stop', onclick: () => { app.player.pause(); app.player.seek(0); } }, icon('stop', 16)),
     h('div.sp'),
-    h('div.meter', { title: 'Audio level' }, meterL),
+    h('div.audio-level', { title: 'Output peak level in dBFS' }, h('div.meter', meterL), meterText),
     IS_MAC ? segmentedFor(qualitySel, 'Preview quality') : qualitySel,
     h('button.ibtn.tip-up', { 'data-tip': 'Snapshot (save frame as PNG)', onclick: snapshot }, icon('camera', 17)),
     h('button.ibtn.tip-up', { 'data-tip': 'Full screen', onclick: () => stage.requestFullscreen?.() }, icon('fullscreen', 17)));
   el.append(stage, bar);
   new ResizeObserver(fit).observe(stage);
   store.on('play', (p) => { playBtn.replaceChildren(icon(p ? 'pause' : 'play', 18)); drawHandles(); });
+  store.on('previewwait', (waiting) => { preparing.classList.toggle('hidden', !waiting); });
   store.on('time', () => { updateTime(); if (!store.playing) drawHandles(); });
   store.on('change', () => { fit(); updateTime(); app.player.requestRender(); drawHandles(); });
-  store.on('selection', () => { cancelColorPick(); partSel = null; drawHandles(); });
+  store.on('selection', () => { cancelColorPick(); drawHandles(); });
   levelLoop();
 }
 
@@ -77,16 +93,22 @@ function updateTime() {
 
 function levelLoop() {
   const an = () => app.player?.analyser;
-  let buf;
+  let buf, held = 0, holdUntil = 0;
   const tick = () => {
     const a = an();
-    if (a) {
-      buf ||= new Float32Array(a.fftSize);
+    let pk = 0;
+    if (a && store.playing) {
+      if (buf?.length !== a.fftSize) buf = new Float32Array(a.fftSize);
       a.getFloatTimeDomainData(buf);
-      let pk = 0; for (let i = 0; i < buf.length; i++) pk = Math.max(pk, Math.abs(buf[i]));
-      const db = 20 * Math.log10(pk + 1e-6);
-      meterL.style.height = `${clamp((db + 48) / 48) * 100}%`;
+      for (const sample of buf) pk = Math.max(pk, Math.abs(sample));
     }
+    const now = performance.now();
+    if (pk > held || now >= holdUntil) { held = pk; holdUntil = now + 650; }
+    const db = 20 * Math.log10(pk), peak = 20 * Math.log10(held);
+    const reading = held >= 1 ? 'CLIP' : peak < -72 ? '−∞ dBFS' : `${Math.round(peak)} dBFS`;
+    if (meterText.textContent !== reading) meterText.textContent = reading;
+    meterText.classList.toggle('clipping', held >= 1);
+    meterL.style.height = `${clamp((db + 48) / 48) * 100}%`;
     setTimeout(() => requestAnimationFrame(tick), 50);
   };
   tick();
@@ -157,7 +179,7 @@ function geom(c) {
   const fw = frame.clientWidth, fh = frame.clientHeight, k = fw / p.width;
   const [sw, sh] = sourceSize(c);
   const fit = Math.min(p.width / sw, p.height / sh);
-  const tf = c.transform;
+  const tf = transformAt(c, store.time);
   const Lw = sw * fit * k * tf.scale, Lh = sh * fit * k * tf.scale;
   let u0, v0, u1, v1;
   if (c.type === 'video' || c.type === 'image') { const cr = c.crop || { l: 0, t: 0, r: 0, b: 0 }; [u0, v0, u1, v1] = [cr.l, cr.t, 1 - cr.r, 1 - cr.b]; }
@@ -165,11 +187,11 @@ function geom(c) {
   if (tf.flipH) [u0, u1] = [1 - u1, 1 - u0];
   if (tf.flipV) [v0, v1] = [1 - v1, 1 - v0];
   const th = (tf.rotation * Math.PI) / 180;
-  return { fw, fh, Lw, Lh, Cx: fw / 2 + tf.x * fw, Cy: fh / 2 + tf.y * fh, th, u0, v0, u1, v1 };
+  return { fw, fh, Lw, Lh, Cx: fw / 2 + tf.x * fw, Cy: fh / 2 + tf.y * fh, th, tf, u0, v0, u1, v1 };
 }
 const rot = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
 // content centre in frame pixels
-function contentCentre(g) {
+function contentCenter(g) {
   const [dx, dy] = rot(((g.u0 + g.u1) / 2 - 0.5) * g.Lw, ((g.v0 + g.v1) / 2 - 0.5) * g.Lh, g.th);
   return [g.Cx + dx, g.Cy + dy];
 }
@@ -188,7 +210,7 @@ function drawHandles() {
   const g = geom(c);
   const cropping = cropClipId === c.id && (c.type === 'video' || c.type === 'image');
   const layer = h('div.layerbox' + (cropping ? '.cropping' : ''), {
-    style: { left: g.Cx - g.Lw / 2 + 'px', top: g.Cy - g.Lh / 2 + 'px', width: g.Lw + 'px', height: g.Lh + 'px', transform: `rotate(${c.transform.rotation}deg)` },
+    style: { left: g.Cx - g.Lw / 2 + 'px', top: g.Cy - g.Lh / 2 + 'px', width: g.Lw + 'px', height: g.Lh + 'px', transform: `rotate(${g.tf.rotation}deg)` },
   });
   const box = h('div.bbox' + (cropping ? '.crop' : ''), {
     style: { left: g.u0 * 100 + '%', top: g.v0 * 100 + '%', width: (g.u1 - g.u0) * 100 + '%', height: (g.v1 - g.v0) * 100 + '%' },
@@ -213,15 +235,59 @@ function drawHandles() {
     box.addEventListener('pointerdown', (e) => { if (e.target === box) dragMove(e, c); });
   }
   layer.append(box);
-  if (c.type === 'title' && !cropping) for (const part of titleParts(c)) layer.append(partHandle(c, g, part));
+  if (c.type === 'title' || c.type === 'element' || c.type === 'background') {
+    const parts = templateParts(c).sort((a, b) => b.w*b.h - a.w*a.h);
+    for (const part of parts) layer.append(partHandle(c, g, part));
+  }
+  if (c.template === ARROW_CALLOUT && !c.params.hiddenPieces?.[arrowPieceKey]) drawArrowHandles(c, g, layer);
   overlay.append(layer);
 }
 
+function drawArrowHandles(c, g, layer) {
+  const { width, height } = store.project;
+  const points = arrowPoints(width, height, c.params.arrow);
+  const offset = c.params.offsets?.[arrowPieceKey];
+  for (const [key, [u, v]] of Object.entries(points)) {
+    const x = u + (offset?.x || 0), y = v + (offset?.y || 0);
+    const label = key === 'tip' ? 'Arrow tip' : 'Arrow tail';
+    const locked = trackById(c.trackId)?.locked;
+    const handle = h('button.arrow-point', {
+      type: 'button', title: 'Drag ' + label.toLowerCase(), 'aria-label': label,
+      'data-arrow-point': key, disabled: locked,
+      style: { left: (c.transform.flipH ? 1-x : x)*100+'%', top: (c.transform.flipV ? 1-y : y)*100+'%' },
+    }, key === 'tip' ? 'Tip' : 'Tail');
+    const move = (dx, dy) => {
+      const [du, dv] = layerDelta(g, c, dx, dy);
+      c.params.arrow = { ...c.params.arrow, [key]: [u+du,v+dv] };
+    };
+    handle.addEventListener('keydown', e => {
+      const direction = { ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0] }[e.key];
+      if (!direction || locked) return;
+      e.preventDefault(); e.stopPropagation();
+      const step = e.shiftKey ? 10 : 1;
+      edit(() => move(direction[0]*step, direction[1]*step));
+      overlay.querySelector(`[data-arrow-point="${key}"]`)?.focus({preventScroll:true});
+    });
+    handle.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || locked) return;
+      e.preventDefault(); e.stopPropagation();
+      const x0 = e.clientX, y0 = e.clientY;
+      drag(ev => move(ev.clientX-x0,ev.clientY-y0), true);
+    });
+    layer.append(handle);
+  }
+}
+
 // ---------- moving the pieces of a title ----------
-// Each text block, bar or line inside a title gets its own dashed handle. Dragging it moves only that
-// piece (stored as params.offsets[key]); Shift-drag or dragging the outer box moves the whole title.
-let partSel = null; // { clipId, key }
-function titleParts(c) {
+// A dashed box selects an editable piece and shows its resize and rotation handles.
+function clearPieceSelection() {
+  store.selectedPiece = null;
+  const selected = overlay.querySelector('.part.sel');
+  selected?.classList.remove('sel');
+  selected?.querySelectorAll('.piece-resize, .piece-rotate').forEach(handle => handle.remove());
+}
+
+function templateParts(c) {
   const p = store.project;
   const W = 640, H = Math.max(2, Math.round((640 * p.height) / p.width));
   probeCv ||= document.createElement('canvas');
@@ -231,46 +297,158 @@ function titleParts(c) {
   return rec.filter((r) => r.w > 3 && r.h > 3).map((r) => ({ ...r, x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H }));
 }
 function partHandle(c, g, part) {
-  const sel = partSel && partSel.clipId === c.id && partSel.key === part.key;
+  const sel = store.selectedPiece?.clipId === c.id && store.selectedPiece.key === part.key;
+  const locked = trackById(c.trackId)?.locked;
+  const handedness = c.transform.flipH !== c.transform.flipV ? -1 : 1;
   let { x, w } = part;
   if (c.transform.flipH) x = 1 - x - w;
   let { y, h: ph } = part;
   if (c.transform.flipV) y = 1 - y - ph;
   const el = h('div.part' + (sel ? '.sel' : '') + `.t-${part.type}`, {
-    title: 'Drag to move this piece · Shift-drag moves the whole title',
-    style: { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: ph * 100 + '%' },
+    'data-piece': part.key,
+    title: 'Click to select, drag to move, or press Delete to remove this piece',
+    style: { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: ph * 100 + '%', transform: part.angle ? `rotate(${part.angle*handedness}deg)` : '' },
+  });
+  const selectPiece = () => {
+    clearPieceSelection();
+    store.selectedPiece = { clipId: c.id, key: part.key };
+    if (el.isConnected) {
+      el.classList.add('sel');
+      if (!locked && part.type !== 'arrow') addPieceTransformHandles(el,c,part.key,handedness);
+    } else drawHandles();
+  };
+  el.addEventListener('contextmenu', e => {
+    e.preventDefault(); e.stopPropagation();
+    selectPiece();
+    showMenu(e.clientX, e.clientY, [
+      ...(c.params.pieceScales?.[part.key] ? [{
+        label: 'Reset this piece’s size', disabled: locked,
+        run: () => edit(() => { delete c.params.pieceScales[part.key]; }),
+      }] : []),
+      ...(c.params.pieceRotations?.[part.key] ? [{
+        label: 'Reset this piece’s rotation', disabled: locked,
+        run: () => edit(() => { delete c.params.pieceRotations[part.key]; }),
+      }] : []),
+      { label: 'Remove this piece', icon: 'trash', disabled: locked, run: () => deleteSelected() },
+    ]);
   });
   el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
-    if (e.shiftKey) return dragMove(e, c);
-    partSel = { clipId: c.id, key: part.key };
+    if (locked) { selectPiece(); return; }
+    if (e.shiftKey) {
+      clearPieceSelection();
+      return dragMove(e, c);
+    }
+    document.activeElement?.blur();
+    selectPiece();
     const params = c.params;
     const x0 = e.clientX, y0 = e.clientY;
     const o = { ...(params.offsets?.[part.key] || { x: 0, y: 0 }) };
     drag((ev) => {
       const [du, dv] = layerDelta(g, c, ev.clientX - x0, ev.clientY - y0);
       params.offsets = { ...(params.offsets || {}), [part.key]: { x: o.x + du, y: o.y + dv } };
-    });
+    }, true);
   });
+  if (sel && !locked && part.type !== 'arrow') addPieceTransformHandles(el,c,part.key,handedness);
   return el;
 }
 
-function drag(onMove) {
-  checkpoint();
-  const move = (ev) => { onMove(ev); changed('drag'); };
-  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); changed(); };
-  addEventListener('pointermove', move); addEventListener('pointerup', up);
+function addPieceTransformHandles(el, c, key, handedness) {
+  const setScale = value => {
+    c.params.pieceScales = { ...c.params.pieceScales, [key]: clamp(value,.1,8) };
+  };
+  for (const [x,y] of [[0,0],[1,0],[0,1],[1,1]]) {
+    const corner = x + '-' + y;
+    const handle = h('button.piece-resize', {
+      type:'button', title:'Resize only this piece', 'aria-label':'Resize this piece',
+      'data-corner':corner,
+      style:{left:x*100+'%',top:y*100+'%',cursor:x===y?'nwse-resize':'nesw-resize'},
+    });
+    handle.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const r = el.getBoundingClientRect(), h = handle.getBoundingClientRect();
+      const vx = h.left+h.width/2-r.left-r.width/2;
+      const vy = h.top+h.height/2-r.top-r.height/2;
+      const d = Math.max(1,vx*vx+vy*vy);
+      const x0 = e.clientX, y0 = e.clientY, original = c.params.pieceScales?.[key] ?? 1;
+      drag(ev => {
+        const delta = ((ev.clientX-x0)*vx+(ev.clientY-y0)*vy)/d;
+        setScale(original*(1+delta));
+      },true);
+    });
+    handle.addEventListener('keydown', e => {
+      const direction = { ArrowUp:1, ArrowRight:1, ArrowDown:-1, ArrowLeft:-1 }[e.key];
+      if (!direction) return;
+      e.preventDefault(); e.stopPropagation();
+      edit(() => setScale((c.params.pieceScales?.[key] ?? 1)*(1+direction*(e.shiftKey ? .1 : .025))));
+      overlay.querySelector(`.part.sel .piece-resize[data-corner="${corner}"]`)?.focus({preventScroll:true});
+    });
+    el.append(handle);
+  }
+
+  const rotate = h('button.piece-rotate', {
+    type: 'button', title: 'Rotate this piece · Shift snaps to 15°', 'aria-label': 'Rotate this piece',
+  }, icon('reset', 12));
+  const currentAngle = () => c.params.pieceRotations?.[key] ?? 0;
+  const setAngle = angle => {
+    const wrapped = ((Math.round(angle*10)/10 + 180)%360+360)%360-180;
+    c.params.pieceRotations = { ...c.params.pieceRotations, [key]: wrapped };
+  };
+  rotate.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width/2, cy = r.top + r.height/2;
+    const angleAt = ev => Math.atan2(ev.clientY-cy, ev.clientX-cx)*180/Math.PI;
+    const initialAngle = angleAt(e), original = currentAngle();
+    drag(ev => {
+      if (Math.hypot(ev.clientX-cx,ev.clientY-cy) < 3) return;
+      const angle = original + handedness*(angleAt(ev)-initialAngle);
+      setAngle(ev.shiftKey ? Math.round(angle/15)*15 : angle);
+    },true);
+  });
+  rotate.addEventListener('keydown', e => {
+    const direction = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!direction) return;
+    e.preventDefault(); e.stopPropagation();
+    edit(() => setAngle(currentAngle() + handedness*direction*(e.shiftKey ? 15 : 1)));
+    overlay.querySelector('.part.sel .piece-rotate')?.focus({preventScroll:true});
+  });
+  el.append(rotate);
+}
+
+function drag(onMove, deferCheckpoint = false) {
+  let started = !deferCheckpoint;
+  if (started) checkpoint();
+  const move = ev => {
+    if (!started) { checkpoint(); started = true; }
+    onMove(ev);
+    changed('drag');
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    if (started) changed();
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
 }
 
 function dragMove(e, c) {
   e.preventDefault();
   const fw = frame.clientWidth, fh = frame.clientHeight;
-  const x0 = e.clientX, y0 = e.clientY, ox = c.transform.x, oy = c.transform.y;
+  const at = keyTime(c, store.time, store.project.fps || 30, 'transform');
+  const { x: ox, y: oy } = transformAt(c, store.time);
+  const x0 = e.clientX, y0 = e.clientY;
   drag((ev) => {
     let nx = ox + (ev.clientX - x0) / fw, ny = oy + (ev.clientY - y0) / fh;
     if (Math.abs(nx) < 0.01) nx = 0; // centre snap
     if (Math.abs(ny) < 0.01) ny = 0;
-    c.transform.x = nx; c.transform.y = ny;
+    setClipTransform(c, at, { x: nx, y: ny });
   });
 }
 
@@ -279,15 +457,14 @@ function dragScale(e, c) {
   e.preventDefault(); e.stopPropagation();
   const r = frame.getBoundingClientRect();
   const g = geom(c);
-  const [icx, icy] = contentCentre(g);
-  const d0 = Math.hypot(e.clientX - r.left - icx, e.clientY - r.top - icy), s0 = c.transform.scale;
+  const at = keyTime(c, store.time, store.project.fps || 30, 'transform');
+  const [icx, icy] = contentCenter(g);
+  const d0 = Math.hypot(e.clientX - r.left - icx, e.clientY - r.top - icy), s0 = g.tf.scale;
   const ox = ((g.u0 + g.u1) / 2 - 0.5) * g.Lw / s0, oy = ((g.v0 + g.v1) / 2 - 0.5) * g.Lh / s0;
   drag((ev) => {
     const s = clamp(s0 * Math.hypot(ev.clientX - r.left - icx, ev.clientY - r.top - icy) / Math.max(1, d0), 0.02, 10);
     const [dx, dy] = rot(ox * s, oy * s, g.th);
-    c.transform.scale = s;
-    c.transform.x = (icx - dx - g.fw / 2) / g.fw;
-    c.transform.y = (icy - dy - g.fh / 2) / g.fh;
+    setClipTransform(c, at, { scale: s, x: (icx - dx - g.fw / 2) / g.fw, y: (icy - dy - g.fh / 2) / g.fh });
   });
 }
 
@@ -295,7 +472,8 @@ function dragRotate(e, c) {
   e.preventDefault(); e.stopPropagation();
   const r = frame.getBoundingClientRect();
   const g = geom(c);
-  const [icx, icy] = contentCentre(g);
+  const at = keyTime(c, store.time, store.project.fps || 30, 'transform');
+  const [icx, icy] = contentCenter(g);
   const ox = ((g.u0 + g.u1) / 2 - 0.5) * g.Lw, oy = ((g.v0 + g.v1) / 2 - 0.5) * g.Lh;
   drag((ev) => {
     let a = (Math.atan2(ev.clientY - r.top - icy, ev.clientX - r.left - icx) * 180) / Math.PI + 90;
@@ -304,9 +482,7 @@ function dragRotate(e, c) {
     else for (const sn of [-180, -90, 0, 90, 180]) if (Math.abs(a - sn) < 3) a = sn;
     a = Math.round(a * 10) / 10;
     const [dx, dy] = rot(ox, oy, (a * Math.PI) / 180);
-    c.transform.rotation = a;
-    c.transform.x = (icx - dx - g.fw / 2) / g.fw;
-    c.transform.y = (icy - dy - g.fh / 2) / g.fh;
+    setClipTransform(c, at, { rotation: a, x: (icx - dx - g.fw / 2) / g.fw, y: (icy - dy - g.fh / 2) / g.fh });
   });
 }
 
@@ -392,7 +568,7 @@ function sampleAt(e) {
 }
 function drawPicker() {
   const swatch = h('div.pick-swatch');
-  const banner = h('div.pick-banner', icon('color', 15), 'Click any colour in the preview', h('span', 'Esc to cancel'));
+  const banner = h('div.pick-banner', icon('color', 15), 'Click any color in the preview', h('span', 'Esc to cancel'));
   const layer = h('div.picker', { oncontextmenu: (e) => { e.preventDefault(); cancelColorPick(); } }, swatch, banner);
   layer.addEventListener('pointermove', (e) => {
     const hex = sampleAt(e);

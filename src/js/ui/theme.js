@@ -7,7 +7,7 @@ import { LocalStore, palette, clean, mix, luma, themePicker } from '../../css/se
 export const themeStore = new LocalStore('current.theme');
 
 const VARS = ['--chrome', '--chrome-line', '--chrome-fg', '--chrome-fg2', '--chrome-hover', '--chrome-btn',
-  '--chrome-accent', '--chrome-accent-rgb', '--chrome-accent-fill', '--chrome-accent-ink',
+  '--chrome-accent', '--chrome-accent-rgb', '--chrome-accent-fill', '--chrome-accent-ink', '--chrome-accent-hover',
   '--accent', '--accent-rgb', '--accent2', '--accent-hi', '--accent-hi2', '--accent-ink', '--focus'];
 const rgbOf = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(', ');
 
@@ -41,6 +41,7 @@ export function currentColors(state, systemDark) {
       '--chrome-hover': mix(chrome, pal.window_fg, 0.08), '--chrome-btn': mix(chrome, '#ffffff', 0.55),
       '--chrome-accent': accent, '--chrome-accent-rgb': rgbOf(accent),
       '--chrome-accent-fill': pal.accent_bg, '--chrome-accent-ink': pal.accent_fg,
+      '--chrome-accent-hover': mix(pal.accent_bg, luma(pal.accent_fg) > .5 ? '#000000' : '#ffffff', .12),
     });
   }
   return { vars: v, light: !dark };

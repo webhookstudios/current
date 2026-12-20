@@ -1,3 +1,5 @@
+import { editorReady } from '../src/js/app.js';
+await editorReady;
 // Finding features: the Clip and Tools menus, the toolbar and its hover tips, the right-click menu, the clip
 // panel jumping to a section, What's new and the grouped shortcuts. Needs tests/media/test1.mp4.
 const base = new URL('../src/js/', import.meta.url).href;
@@ -26,8 +28,12 @@ try {
   check(!/M4\.9 4\.9/.test(svg('freeze')) && /rect/.test(svg('freeze')), 'freeze frame is a frame with pause bars, not a burst of rays');
   check(svg('sparkle') === svg('info') && !/M5\.6 5\.6/.test(svg('brand')), 'the burst-of-rays icon is gone; brand kits use a swatch book');
   // start screen
-  // the start screen is only the logo, the size picker and the project buttons (What’s new is in Help)
+  // What’s New stays in Help. The guide is also available before creating a project.
   check(!document.querySelector('.start-tag') && !document.querySelector('.start-news'), 'the start screen has no tagline or What’s new button');
+  const startGuide = [...document.querySelectorAll('.start-actions button')].find((b) => b.textContent.trim() === 'Quick-start Guide');
+  startGuide.click(); await wait(300);
+  check(document.querySelector('.help-doc ol') && document.querySelector('.start'), 'the guide opens from the start screen without creating a project');
+  document.querySelector('.modal-f .primary').click();
   const sz = document.querySelector('.start-size')?.getBoundingClientRect(), side = document.querySelector('.start-side')?.getBoundingClientRect(), acts = document.querySelector('.start-actions')?.getBoundingClientRect();
   check(sz && Math.abs((sz.top + sz.bottom) / 2 - (side.top + side.bottom) / 2) < 3 && Math.abs(acts.bottom - (side.bottom - 48)) < 2, 'the size picker sits in the middle of the panel and the buttons at the bottom');
   document.querySelector('.start button.primary')?.click();
@@ -123,16 +129,45 @@ try {
   check(document.querySelector('.lib-tab.active')?.dataset.tab === 'pack', 'Alt+3 opens Sequences');
   // help
   await openMenu('Help');
-  item('What’s new').click(); await wait(300);
-  const rows = document.querySelectorAll('.news-row');
-  check(rows.length === 16 && [...rows].filter((r) => r.querySelector('button')).length >= 7, `What’s new lists ${rows.length} features, with buttons to open them`);
+  item('Quick-start Guide').click(); await wait(300);
+  const help = () => document.querySelector('.help-doc');
+  check(document.querySelector('.modal-h').textContent.trim() === 'Quick-start Guide' &&
+    help()?.querySelectorAll('ol li').length === 5 && help()?.textContent.includes('Relink missing media'), 'Help opens the complete Quick-start Guide');
+  [...help().querySelectorAll('a')].find((link) => link.textContent === 'release notes').click();
+  await wait(300);
+  check(document.querySelector('.modal-h').textContent.trim() === 'What’s New in Current 2.0' &&
+    help()?.textContent.includes('113 choices') && help()?.textContent.includes('Windows and macOS smoke tests are pending'),
+    'the Quick-start Guide links to the bundled 2.0 release notes');
+  [...help().querySelectorAll('a')].find((link) => link.textContent === 'Film effects and Vector Ink').click();
+  await wait(300);
+  check(help()?.querySelectorAll('tbody tr').length === 10, 'help links also open the in-app film effects reference');
+  [...document.querySelectorAll('.modal-f .btn')].find((button) => button.textContent === 'Back').click();
+  await wait(300);
+  check(help()?.textContent.includes('Templates and transitions'), 'Back returns to the release notes');
   await shot('nav-3-news');
-  document.querySelector('.modal-f .btn').click(); await wait(100);
+  document.querySelector('.modal-f .primary').click();
+  await openMenu('Help');
+  item('What’s New in Current 2.0').click(); await wait(300);
+  check(help()?.textContent.includes('Save and recover projects'), 'Help opens What’s New in Current 2.0 directly');
+  document.querySelector('.modal-f .primary').click();
   await openMenu('Help');
   item('Keyboard shortcuts').click(); await wait(300);
   const groups = [...document.querySelectorAll('.kbd-group')].map((g) => g.textContent);
   check(groups.join(',') === 'Playback,Editing,Timeline,Recording,Files and panels', `shortcuts are grouped: ${groups.join(', ')}`);
   document.querySelector('.modal-h .ibtn')?.click();
+  [...document.querySelectorAll('#topbar button')].find((button) => button.textContent.trim() === 'Export').click();
+  const resolution = document.querySelector('[data-export-control="resolution"]');
+  resolution.focus();
+  resolution.value = '480';
+  resolution.dispatchEvent(new Event('change', { bubbles: true }));
+  check(document.activeElement === document.querySelector('[data-export-control="resolution"]') &&
+    document.activeElement.value === '480', 'changing export resolution keeps focus on the new selection');
+  const audio = document.querySelector('button[data-export-control="mp3"]');
+  audio.focus();
+  audio.click();
+  check(document.activeElement === document.querySelector('button[data-export-control="mp3"]') &&
+    document.activeElement.getAttribute('aria-pressed') === 'true', 'export format selection is a focusable button that keeps focus');
+  [...document.querySelectorAll('.modal-f button')].find((button) => button.textContent === 'Cancel').click();
 } catch (e) { bad++; console.error('[test] ERROR', e.stack); }
 log(bad ? `${bad} FAILED` : 'ALL OK');
 window.native.selftestDone(bad ? 1 : 0);

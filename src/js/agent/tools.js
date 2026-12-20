@@ -211,7 +211,7 @@ tool('list_media',
   }, true);
 
 tool('view_media',
-  `A contact sheet of one video: several frames from it in one picture, each labelled with its time in the file. This is how to watch footage (you see stills, not motion). Narrow from/to to look closer at part of a long video. Photos come back whole. Up to ${SHEET_MAX} frames.`,
+  `A contact sheet of one video: several frames from it in one picture, each labeled with its time in the file. This is how to watch footage (you see stills, not motion). Narrow from/to to look closer at part of a long video. Photos come back whole. Up to ${SHEET_MAX} frames.`,
   obj({ media_id: MEDIA_ID, from: num('Seconds into the file to start (default 0).', { minimum: 0 }), to: num('Seconds into the file to end (default: the end).', { minimum: 0 }), count: { type: 'integer', minimum: 1, maximum: SHEET_MAX, description: 'How many frames (default 9).' } }, ['media_id']),
   async ({ media_id, from, to, count }) => {
     const m = mediaOrThrow(media_id);
@@ -525,12 +525,12 @@ tool('set_text',
   });
 
 tool('set_style',
-  `Change a title's or sticker's colours (hex like "#ff4d6d", in the template's order) or a title's font. Fonts: ${FONTS.join(', ')}; null goes back to the template's font.`,
-  obj({ clip_id: CLIP_ID, colors: list(str('A colour like "#ffffff".', { pattern: '^#[0-9a-fA-F]{6}$' }), 'The colours in order; leave out ones to keep.', { minItems: 1, maxItems: 8 }), font: { type: ['string', 'null'], description: 'A font name from the list, or null.' } }, ['clip_id']),
+  `Change a title's or sticker's colors (hex like "#ff4d6d", in the template's order) or a title's font. Fonts: ${FONTS.join(', ')}; null goes back to the template's font.`,
+  obj({ clip_id: CLIP_ID, colors: list(str('A color like "#ffffff".', { pattern: '^#[0-9a-fA-F]{6}$' }), 'The colors in order; leave out ones to keep.', { minItems: 1, maxItems: 8 }), font: { type: ['string', 'null'], description: 'A font name from the list, or null.' } }, ['clip_id']),
   async ({ clip_id, colors, font }) => {
     const c = clipOrThrow(clip_id);
-    if (!['title', 'element', 'background'].includes(c.type) || !c.params) fail(`${c.name} has no colours or font to change.`);
-    if (colors && colors.length > (c.params.colors || []).length) fail(`${c.name} has ${(c.params.colors || []).length} colours.`);
+    if (!['title', 'element', 'background'].includes(c.type) || !c.params) fail(`${c.name} has no colors or font to change.`);
+    if (colors && colors.length > (c.params.colors || []).length) fail(`${c.name} has ${(c.params.colors || []).length} colors.`);
     if (font !== undefined && c.type !== 'title') fail('Only titles have a font.');
     if (font && !FONTS.includes(font)) fail(`${font} is not one of the fonts.`);
     edit(() => {
@@ -555,7 +555,7 @@ tool('apply_effect',
   });
 
 tool('apply_filter',
-  'Give a clip a colour filter (list_library kind "filter"), or null to remove it.',
+  'Give a clip a color filter (list_library kind "filter"), or null to remove it.',
   obj({ clip_id: CLIP_ID, filter_id: { type: ['string', 'null'], description: 'The filter id, or null.' }, amount: num('0 to 1 (default 1).', { minimum: 0, maximum: 1 }) }, ['clip_id', 'filter_id']),
   async ({ clip_id, filter_id, amount = 1 }) => {
     const c = clipOrThrow(clip_id);
@@ -577,7 +577,7 @@ tool('set_transition',
   });
 
 tool('apply_brand_kit',
-  'Give titles and stickers the colours and font of the brand kit the person has turned on. Without clip_ids, every title and sticker.',
+  'Give titles and stickers the colors and font of the brand kit the person has turned on. Without clip_ids, every title and sticker.',
   obj({ clip_ids: list(str('A clip id.'), 'Only these clips.', { minItems: 1, maxItems: 500 }) }),
   async ({ clip_ids }) => {
     const kit = activeKit() || fail('No brand kit is turned on. The person can choose one from the Brand menu.');

@@ -1,9 +1,10 @@
 // Brand kits window, the Brand menu and the top-bar indicator.
 import { h, icon, FONTS, fileUrl } from '../util.js';
 import { store, edit, selectedClips, makeClip, addClip, select, videoTracks, trackClips, ensureTrack } from '../state.js';
-import { brand, activeKit, newKit, saveBrand, brandClip, brandColors } from '../brand.js';
+import { brand, activeKit, newKit, saveBrand, brandClip } from '../brand.js';
 import { app, importPaths } from '../actions.js';
-import { templateOf, drawTemplateTo } from '../engine/renderer.js';
+import { templateOf } from '../engine/renderer.js';
+import { fitFont } from '../templates/scenekit.js';
 import { modal, toast, confirmBox } from './widgets.js';
 
 // ---------- the top-bar indicator and the menu ----------
@@ -70,9 +71,55 @@ async function addLogo() {
   toast('Logo added in the top-right corner. Drag it anywhere, or stretch the clip to keep it on screen longer.');
 }
 
+// Neutral text stays legible on both the lightest and darkest kit colors.
+function sampleInk(hex) {
+  const channels = hex.slice(1).match(/../g).map(pair => parseInt(pair, 16)/255);
+  const linear = channels.map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
+  const luminance = .2126*linear[0] + .7152*linear[1] + .0722*linear[2];
+  return luminance > .179 ? '#000000' : '#ffffff';
+}
+
+const originalSample = {
+  colors: { primary: '#303861', secondary: '#626e96', accent: '#e0ab75' },
+  font: 'Montserrat', company: 'Your Company', initials: 'YC',
+};
+
+function drawBrandSample(canvas, kit, logo) {
+  const ctx = canvas.getContext('2d');
+  const color = key => /^#[0-9a-f]{6}$/i.test(kit.colors?.[key]) ? kit.colors[key] : originalSample.colors[key];
+  const primary = color('primary'), secondary = color('secondary'), accent = color('accent');
+  const font = kit.font || originalSample.font;
+  const company = kit.company?.trim() || originalSample.company;
+  const initials = kit.initials?.trim() || originalSample.initials;
+
+  ctx.fillStyle = primary; ctx.fillRect(0,0,640,360);
+  ctx.fillStyle = secondary; ctx.fillRect(444,0,196,280);
+  ctx.fillStyle = accent; ctx.fillRect(0,280,640,80);
+  ctx.fillStyle = sampleInk(primary);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = '600 23px Inter, sans-serif';
+  ctx.fillText('Welcome to',42,95);
+  ctx.font = fitFont(ctx,company,font,800,64,361);
+  ctx.fillText(company,42,150,361);
+
+  ctx.fillStyle = sampleInk(secondary);
+  ctx.textAlign = 'center';
+  if (logo?.naturalWidth) {
+    const scale = Math.min(126/logo.naturalWidth,96/logo.naturalHeight);
+    const w = logo.naturalWidth*scale, h = logo.naturalHeight*scale;
+    ctx.drawImage(logo,542-w/2,122-h/2,w,h);
+    ctx.font = fitFont(ctx,initials,font,800,27,130);
+    ctx.fillText(initials,542,211,130);
+  } else {
+    ctx.font = fitFont(ctx,initials,font,800,68,138);
+    ctx.fillText(initials,542,140,138);
+  }
+}
+
 // ---------- the Brand kits window ----------
 export function openBrandKits() {
   let editing = activeKit() || brand.kits[0] || null;
+  let withKit = true;
   const list = h('div.bk-list');
   const pane = h('div.bk-edit');
   const sw = h('input', { type: 'checkbox', checked: brand.enabled, onchange: () => {
@@ -103,17 +150,17 @@ export function openBrandKits() {
     const save = () => { saveBrand(); drawSample(); list.querySelectorAll('.bk-item.on .nm').forEach((n) => { n.textContent = k.name; }); };
     const colorIn = (key, label) => h('label.bk-color', h('input', { type: 'color', value: k.colors[key], oninput: (e) => { k.colors[key] = e.target.value; save(); }, onchange: () => paint() }), h('span', label));
     const logoBox = h('div.bk-logo', k.logo ? h('img', { src: fileUrl(k.logo) }) : h('span.hint', 'No logo'));
-    const sample = h('canvas.bk-sample', { width: 480, height: 270 });
+    const logo = logoBox.querySelector('img');
+    const sample = h('canvas.bk-sample', { width: 640, height: 360, role: 'img', 'aria-label': 'Brand kit sample slide' });
     const drawSample = () => {
-      const tpl = templateOf({ type: 'title', template: 'pro-block' });
-      const ctx = sample.getContext('2d');
-      ctx.fillStyle = '#f3efe6'; ctx.fillRect(0, 0, 480, 270);
-      const tmp = document.createElement('canvas'); tmp.width = 480; tmp.height = 270;
-      const texts = [...tpl.texts]; if (k.company) texts[1] = k.company;
-      drawTemplateTo(tmp.getContext('2d'), { type: 'title', template: 'pro-block', start: 0, duration: 5, params: { texts, colors: brandColors(tpl.colors, k), font: k.font || null } }, 480, 270, 2.6);
-      ctx.drawImage(tmp, 0, 0);
+      drawBrandSample(sample, withKit ? k : originalSample, withKit ? logo : null);
+      original.setAttribute('aria-pressed', String(!withKit));
+      branded.setAttribute('aria-pressed', String(withKit));
     };
-    requestAnimationFrame(drawSample);
+    const original = h('button.btn.small', { type: 'button', onclick: () => { withKit = false; drawSample(); } }, 'Original');
+    const branded = h('button.btn.small', { type: 'button', onclick: () => { withKit = true; drawSample(); } }, 'With kit');
+    logo?.addEventListener('load', () => { if (sample.isConnected) drawSample(); });
+    drawSample();
     return [
       h('div.row', h('label', 'Name'), h('input.grow', { type: 'text', value: k.name, oninput: (e) => { k.name = e.target.value || 'Untitled kit'; save(); }, onchange: () => paint() })),
       h('div.row', h('label', 'Colors'), h('div.bk-colors', colorIn('primary', 'Main'), colorIn('secondary', 'Second'), colorIn('accent', 'Accent'))),
@@ -124,17 +171,24 @@ export function openBrandKits() {
       h('div.row', h('label', 'Company'), h('input.grow', { type: 'text', value: k.company || '', placeholder: 'Your Company', oninput: (e) => { k.company = e.target.value; save(); } })),
       h('div.row', h('label', 'Initials'), h('input', { type: 'text', value: k.initials || '', placeholder: 'YC', maxlength: 3, style: { width: '70px' }, oninput: (e) => { k.initials = e.target.value; save(); } }),
         h('span.hint', 'Used by the Monogram intro and lower third.')),
-      h('div.hint', 'Whites, blacks and greys in templates stay as they are, so text stays readable. Your colors replace the rest.'),
-      sample,
+      h('div.hint', 'Whites, blacks and grays in templates stay as they are, so text stays readable. Your colors replace the rest.'),
+      h('div.bk-proof',
+        h('div.row.bk-proof-head', h('b.grow', 'Sample slide'), original, branded),
+        sample,
+        k.logo ? h('div.hint', 'To place your logo in a project, use Brand › Add logo at playhead.') : null),
       h('div.row.bk-actions',
         activeKit()?.id === k.id ? h('span.hint.inuse', icon('check', 14), 'This kit is in use') : h('button.btn.small.primary', { onclick: () => { useKit(k); paint(); } }, 'Use this kit'),
         h('div', { style: { flex: 1 } }),
         h('button.btn.small', { onclick: () => { const c = { ...JSON.parse(JSON.stringify(k)), id: newKit().id, name: `${k.name} copy` }; brand.kits.push(c); editing = c; saveBrand(); paint(); } }, 'Duplicate'),
         h('button.btn.small.danger', { onclick: async () => {
           if (!(await confirmBox(`Delete “${k.name}”?`, 'Clips that already use its colors keep them.', 'Delete'))) return;
-          brand.kits.splice(brand.kits.indexOf(k), 1);
-          if (brand.active === k.id) { brand.active = brand.kits[0]?.id || null; if (!brand.active) brand.enabled = false; }
-          editing = brand.kits[0] || null; saveBrand(); paint();
+          const index = brand.kits.indexOf(k);
+          if (index < 0) return;
+          brand.kits.splice(index, 1);
+          if (brand.active === k.id) brand.active = brand.kits[0]?.id || null;
+          if (!brand.kits.length) brand.enabled = false;
+          editing = activeKit() || brand.kits[Math.min(index, brand.kits.length - 1)] || null;
+          saveBrand(); paint();
         } }, 'Delete')),
     ];
   }

@@ -16,6 +16,11 @@ const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']; // n
 
 // Current's user-data folder holds the socket (Electron's userData for the app name "Current").
 function socketPath() {
+  if (process.platform === 'win32') {
+    const file = process.env.CURRENT_ASSISTANT_SOCKET || path.join(process.env.APPDATA, 'Current', 'assistant.sock');
+    const hash = require('crypto').createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex');
+    return String.raw`\\.\pipe\Current-` + hash;
+  }
   if (process.env.CURRENT_ASSISTANT_SOCKET) return path.resolve(process.env.CURRENT_ASSISTANT_SOCKET);
   if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support', 'Current', 'assistant.sock');
   return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'Current', 'assistant.sock');
