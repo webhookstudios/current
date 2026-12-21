@@ -4,10 +4,10 @@ Use Current 2.0 on Ubuntu to put two clips on a timeline, try a transition, and 
 
 ## Open Current
 
-Download the [Current 2.0 Ubuntu package](https://github.com/webhookstudios/current/releases/tag/linux-2.0.0) for Ubuntu 26.04 LTS on x86-64. In the folder containing the downloaded file, run the following command.
+Download the [Current 2.0 Ubuntu package](https://github.com/webhookstudios/current/releases/tag/linux-2.0.1) for Ubuntu 26.04 LTS on x86-64. In the folder containing the downloaded file, run the following command.
 
 ```bash
-sudo apt install ./current_2.0.0_amd64.deb
+sudo apt install ./current_2.0.1_amd64.deb
 ```
 
 Open **Current** from the apps menu. You can return to this guide from the start screen or the editor’s **Help** menu. The shortcuts below are for Ubuntu.

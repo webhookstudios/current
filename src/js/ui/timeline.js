@@ -4,7 +4,7 @@ import {
   store, select, selectedClips, selectTransition, trackClips, clipEnd, clipById, trackById, mediaById, checkpoint, changed, edit, snapTime,
   clearRange, maxDuration, projectDuration, deleteTrack, ensureTrack, VISUAL, prevAdjacent, nextAdjacent, undo, redo,
 } from '../state.js';
-import { app, insertItem, applyLookToClip, setTransition, splitAtPlayhead, splitTargets, deleteSelected, duplicateSelected, freezeFrame, canFreeze, detachAudio, copySelected, paste, importPaths } from '../actions.js';
+import { app, insertItem, isStarterSlot, applyLookToClip, setTransition, splitAtPlayhead, splitTargets, deleteSelected, duplicateSelected, freezeFrame, canFreeze, detachAudio, copySelected, paste, importPaths } from '../actions.js';
 import { dnd } from './dnd.js';
 import { stripFrameAt, peaks, thumbs } from '../engine/media.js';
 import { playPath } from '../engine/media.js';
@@ -333,21 +333,30 @@ function drawStrip(cv, c, el) {
   const showWave = c.type === 'audio' || (c.type === 'video' && m?.hasAudio && !c.muted);
   const waveH = c.type === 'audio' ? hh - 16 : 16;
   const imgH = c.type === 'audio' ? 0 : hh - (showWave ? waveH : 0);
+  const poster = () => {
+    const src = thumbs.get(c.mediaId);
+    if (!src) return null;
+    if (cv.__img?.src !== src) {
+      const image = cv.__img = new Image();
+      image.onload = () => { if (cv.isConnected) drawStrip(cv, c, el); };
+      image.src = src;
+    }
+    return cv.__img.naturalWidth ? cv.__img : null;
+  };
   if (c.type === 'video' && m) {
     const tw = Math.max(20, imgH * (m.width / m.height || 16 / 9));
     ctx.globalAlpha = 0.95;
     for (let x = Math.floor(x0 / tw) * tw; x < x1; x += tw) {
       const t = (c.in || 0) + (x / store.zoom) * speed;
-      const f = stripFrameAt(m.id, t);
+      const f = stripFrameAt(m.id, t) || poster();
       if (f) ctx.drawImage(f, x, 0, tw, imgH);
     }
     ctx.globalAlpha = 1;
   } else if (c.type === 'image') {
-    const img = thumbs.get(c.mediaId);
-    if (img) {
-      let im = cv.__img;
-      if (!im || im.src !== img) { im = new Image(); im.src = img; cv.__img = im; im.onload = () => drawStrip(cv, c, el); }
-      if (im.complete) { const tw = Math.max(20, imgH * (im.width / im.height)); for (let x = Math.floor(x0 / tw) * tw; x < x1; x += tw) ctx.drawImage(im, x, 0, tw, imgH); }
+    const im = poster();
+    if (im) {
+      const tw = Math.max(20, imgH * (im.width / im.height));
+      for (let x = Math.floor(x0 / tw) * tw; x < x1; x += tw) ctx.drawImage(im, x, 0, tw, imgH);
     }
   }
   if (showWave && m) {
@@ -624,7 +633,16 @@ function dropTarget(e) {
   const newEl = e.target.closest('.tl-new-track');
   const L = trackAtY(y);
   const clipNode = e.target.closest('.clip');
-  if (!pl) return { files: true, t, track: L?.track, newTrack: newEl?.dataset.new };
+  const clip = clipNode && clipById(clipNode.dataset.clip);
+  const mediaType = pl?.kind === 'media' ? mediaById(pl.id)?.type : null;
+  if (isStarterSlot(clip) && L?.track.id === clip.trackId && !L.track.locked &&
+      (!pl || mediaType === 'video' || mediaType === 'image')) {
+    return { track: L.track, slot: clip, t: clip.start };
+  }
+  if (!pl) {
+    if (L?.track.locked && !newEl) return null;
+    return { t, track: L?.track, newTrack: newEl?.dataset.new };
+  }
   if (pl.kind === 'transition') {
     if (!L || L.track.kind !== 'video') return null;
     // nearest edge within 40px
@@ -666,8 +684,8 @@ function onDragOver(e) {
   if (d.track) {
     const lane = tracksEl.querySelector(`[data-track="${d.track.id}"]`);
     lane.classList.add('drop');
-    if (dnd.payload) {
-      ui.ghost = h('div.drop-ghost', { style: { left: timeToX(d.t) + 'px', width: timeToX(dnd.duration) + 'px' } });
+    if (d.slot || dnd.payload) {
+      ui.ghost = h('div.drop-ghost', { style: { left: timeToX(d.t) + 'px', width: timeToX(d.slot?.duration ?? dnd.duration) + 'px' } });
       lane.append(ui.ghost);
     }
   }
@@ -684,6 +702,13 @@ async function onDrop(e) {
     if (!pl) {
       const paths = [...e.dataTransfer.files].map((f) => window.native.pathForFile(f)).filter(Boolean);
       const media = await importPaths(paths);
+      if (d.slot) {
+        const visual = media.find(m => m.type === 'video' || m.type === 'image');
+        if (visual) await insertItem({ kind: 'media', id: visual.id }, { trackId: d.track.id, slotId: d.slot.id });
+        else if (media.length) toast('Drop a video or photo to fill this slot.');
+        app.player.seek(store.time);
+        return;
+      }
       let t = d.t;
       for (const m of media) {
         await insertItem({ kind: 'media', id: m.id }, { trackId: m.type === 'audio' ? null : d.track?.kind === 'video' ? d.track.id : null, time: t, newTrack: d.newTrack });
@@ -698,7 +723,7 @@ async function onDrop(e) {
       return;
     }
     if (d.onClip) { applyLookToClip(d.onClip.id, pl); app.player.seek(store.time); return; }
-    await insertItem(pl, { trackId: d.track?.id, time: d.t, newTrack: d.newTrack });
+    await insertItem(pl, { trackId: d.track?.id, time: d.t, newTrack: d.newTrack, slotId: d.slot?.id });
     app.player.seek(store.time);
   } catch (err) { toast(err.message, 'err'); }
 }

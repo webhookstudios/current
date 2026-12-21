@@ -39,14 +39,45 @@ function snap(el, w, h, tw = 240) {
   return c;
 }
 
-// WebKitGTK sometimes never reports 'seeked' for a seek near the start of a clip, so give up after 2 s
-// (the frame is simply the nearest one) rather than stalling the import.
+// WebKitGTK sometimes never reports 'seeked'. Skip that filmstrip sample instead of capturing an empty frame.
 const seek = (v, t) => new Promise((r) => {
-  if (Math.abs(v.currentTime - t) < 0.001) return r();
-  const fin = () => { clearTimeout(limit); v.onseeked = null; r(); };
+  const ready = () => !v.seeking && v.readyState >= 2;
+  if (Math.abs(v.currentTime - t) < 0.001) return r(ready());
+  const fin = () => { clearTimeout(limit); v.onseeked = null; r(ready()); };
   const limit = setTimeout(fin, 2000);
   v.onseeked = fin; v.currentTime = t;
 });
+
+let posterQueue = Promise.resolve();
+function videoPoster(m, mediaElement, current = () => true) {
+  const path = playPath(m);
+  const task = posterQueue.then(async () => {
+    if (!current()) return null;
+    if (window.native.decodeFrame && m.width && m.height) {
+      const scale = 240 / Math.max(m.width, m.height);
+      const width = Math.max(1, Math.round(m.width * scale));
+      const height = Math.max(1, Math.round(m.height * scale));
+      const id = `thumb-${m.id}`;
+      const time = Math.min((m.duration || 0) * 0.1, 1);
+      try {
+        const pixels = await window.native.decodeFrame({ id, path, width, height, time, rate: 30, index: 0 });
+        const canvas = Object.assign(document.createElement('canvas'), { width, height });
+        canvas.getContext('2d').putImageData(pixels, 0, 0);
+        return canvas.toDataURL('image/jpeg', 0.75);
+      } catch { /* Fall back to a decoded media element. */ }
+      finally { await window.native.decodeClose(id).catch(() => {}); }
+    }
+    if (!current()) return null;
+    let video = mediaElement;
+    try {
+      video ||= await loadVideoMeta(path);
+      return snap(video, video.videoWidth, video.videoHeight).toDataURL('image/jpeg', 0.75);
+    } catch { return null; }
+    finally { if (video && !mediaElement) { video.removeAttribute('src'); video.load(); } }
+  });
+  posterQueue = task.catch(() => {});
+  return task;
+}
 
 // Probe a file and return a media record (not yet added to the project).
 export async function probe(path, onStatus) {
@@ -81,9 +112,10 @@ export async function probe(path, onStatus) {
     v = await loadVideoMeta(m.proxy);
   }
   Object.assign(m, { width: v.videoWidth, height: v.videoHeight, duration: v.duration });
-  await seek(v, Math.min(m.duration * 0.1, 1));
-  thumbs.set(m.id, snap(v, m.width, m.height).toDataURL('image/jpeg', 0.75));
-  v.removeAttribute('src'); v.load();
+  try {
+    const poster = await videoPoster(m, v);
+    if (poster) thumbs.set(m.id, poster);
+  } finally { v.removeAttribute('src'); v.load(); }
   return m;
 }
 
@@ -125,7 +157,6 @@ export async function warm(m) {
   if (cache.ready || cache.pending) return cache.pending;
   const current = () => mediaCaches.get(m.id) === cache;
   cache.pending = (async () => {
-    let video;
     try {
       if (m.type === 'image' && !images.has(m.id)) {
         const img = await loadImage(cache.path);
@@ -133,10 +164,9 @@ export async function warm(m) {
         images.set(m.id,img);
         thumbs.set(m.id,snap(img,img.naturalWidth,img.naturalHeight).toDataURL('image/jpeg',.8));
       } else if (m.type === 'video' && !thumbs.has(m.id)) {
-        video = await loadVideoMeta(cache.path);
-        await seek(video,Math.min(m.duration*.1,1));
+        const poster = await videoPoster(m, null, current);
         if (!current()) return;
-        thumbs.set(m.id,snap(video,m.width,m.height).toDataURL('image/jpeg',.75));
+        if (poster) thumbs.set(m.id, poster);
       }
       cache.ready = true;
       store.emit('media');
@@ -149,8 +179,6 @@ export async function warm(m) {
         clearMediaCache(m.id);
         store.emit('media');
       }
-    } finally {
-      if (video) { video.removeAttribute('src'); video.load(); }
     }
   })();
   try { await cache.pending; } finally { cache.pending = null; }
@@ -199,8 +227,9 @@ function buildStrip(m, cache) {
       const frames = [];
       for (let i=0;i<n;i++) {
         const t = (i/n)*m.duration+.05;
-        await seek(v,Math.min(t,m.duration-.05));
+        const ready = await seek(v, Math.max(0, Math.min(t, m.duration - .05)));
         if (!current()) return;
+        if (!ready) continue;
         frames.push({ t, img:snap(v,m.width,m.height,120) });
         if (i%6===5) { strips.set(m.id,frames.slice()); store.emit('strip'); await sleep(0); }
       }

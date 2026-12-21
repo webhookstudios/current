@@ -508,7 +508,7 @@ async function showAbout() {
 function initShortcuts() {
   document.addEventListener('keydown', (e) => {
     const tag = e.target.tagName;
-    const typing = (tag === 'INPUT' && !['range', 'checkbox', 'color'].includes(e.target.type)) || tag === 'TEXTAREA' || tag === 'SELECT';
+    const typing = editingText() || e.target.isContentEditable || tag === 'SELECT' || e.isComposing;
     const ctrl = e.ctrlKey || e.metaKey;
     const k = e.key;
     if (document.querySelector('.modal-back') && !ctrl) return;

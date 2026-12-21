@@ -1,8 +1,15 @@
-# Current 2.0.0 for Ubuntu
+# Current 2.0.1 for Ubuntu
 
 **Ubuntu 26.04 LTS · x86-64**
 
-Current 2.0 is a Rust rebuild of the desktop video editor. This release brings a refreshed template library, more control over individual edits, and a safer way to pick up a project after an interruption or after moving its media.
+## New in 2.0.1
+
+- **Shared themes.** Open **View → Themes** to choose a theme or accent. Enable **Apply to all apps** to sync with other Sedge apps, or choose **Manage in Grove** to open its Appearance page.
+- **Title editing.** Switching between text boxes takes one click, and typing stays in the field.
+- **Starter clips.** Drop a video or photo onto a **Your clip** block to fill that slot. Longer videos trim to fit. Shorter videos hold their final frame for the remaining time.
+- **Video thumbnails.** Imported videos use decoded frames for their thumbnails, including when a saved project is reopened.
+
+## From Current 2.0
 
 ## Templates and transitions
 
@@ -31,10 +38,10 @@ Use the Assistant to draft a first cut or request an edit. Choose **Local model 
 
 ## Download and install
 
-Download `current_2.0.0_amd64.deb` from the [Current 2.0 Ubuntu release](https://github.com/webhookstudios/current/releases/tag/linux-2.0.0). From the download folder, run the following command and open **Current** from the apps menu.
+Download `current_2.0.1_amd64.deb` from the [Current 2.0 Ubuntu release](https://github.com/webhookstudios/current/releases/tag/linux-2.0.1). From the download folder, run the following command and open **Current** from the apps menu.
 
 ```bash
-sudo apt install ./current_2.0.0_amd64.deb
+sudo apt install ./current_2.0.1_amd64.deb
 ```
 
 The Ubuntu release passed editing, recovery, relinking, portrait export, and a longer 1080p mixed-media export. Windows and macOS releases will follow platform testing.

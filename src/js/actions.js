@@ -125,7 +125,34 @@ export async function clipFromPayload(pl) {
   return null;
 }
 
-// Place a library item. at = { trackId, time } from a drop, or omitted to use the playhead.
+// Older starter projects identify their slots by the label on the background clip.
+export const isStarterSlot = c => c?.type === 'background' && (c.starterSlot || c.name?.startsWith('Your clip: '));
+
+function replaceStarterSlot(c, slot) {
+  c.trackId = slot.trackId;
+  c.start = slot.start;
+  c.duration = c.type === 'image' ? slot.duration : Math.min(c.duration, slot.duration);
+  c.tIn = slot.tIn;
+  c.tOut = slot.tOut;
+  const tail = slot.duration - c.duration;
+  let hold;
+  if (tail > EPS) {
+    // Use the editor's freeze-frame representation so the remainder has
+    // a picture without stretching or repeating the source audio.
+    hold = cloneClip(c);
+    Object.assign(hold, {
+      name: 'Freeze frame', start: clipEnd(c), duration: tail,
+      in: Math.max(0, c.duration - 0.000001), speed: 0.0001, muted: true, tIn: null,
+    });
+    c.tOut = null;
+  }
+  removeClips([slot.id]);
+  addClip(c, { overwrite: false });
+  if (hold) addClip(hold, { overwrite: false });
+  select(c.id);
+}
+
+// Place a library item at a drop location or the playhead.
 export async function insertItem(pl, at) {
   if (pl.kind === 'transition') return addTransitionAtPlayhead(pl.id);
   if (pl.kind === 'pack') return insertPack(packById(pl.id), at);
@@ -135,6 +162,13 @@ export async function insertItem(pl, at) {
   }
   const c = await clipFromPayload(pl);
   if (!c) return;
+  if (at?.slotId && (c.type === 'video' || c.type === 'image')) {
+    const slot = clipById(at.slotId);
+    const track = slot && trackById(slot.trackId);
+    if (!isStarterSlot(slot) || !track || track.id !== at.trackId || track.locked) return;
+    edit(() => replaceStarterSlot(c, slot));
+    return;
+  }
   const kind = c.type === 'audio' ? 'audio' : 'video';
   edit(() => {
     let t = at?.time ?? store.time;
@@ -443,6 +477,7 @@ export async function buildFromTemplate(tpl, { keepHistory = false } = {}) {
     const overlay = over ? await clipFromPayload({ kind: isEl ? 'element' : 'title', id: over[0] }) : null;
     edit(() => {
       c.name = `Your clip: ${label}`;
+      c.starterSlot = true;
       c.start = t; c.duration = dur; c.trackId = main.id;
       if (trans) c.tIn = { id: trans, duration: 0.8 };
       addClip(c, { overwrite: false });

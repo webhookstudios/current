@@ -33,6 +33,7 @@ let tab = null;
 let shownTab = null; // the tab last drawn, to tell a tab switch from a redraw
 let currentKey = '';
 let keyframeUpdates = [];
+let committingText = false;
 
 export function initInspector(el) {
   root = el;
@@ -152,7 +153,7 @@ function render(full) {
   // switch or slider must not stop the panel from showing a change (e.g. an effect added or removed).
   const f = document.activeElement;
   const typing = f && root.contains(f) && (f.tagName === 'TEXTAREA' || f.isContentEditable || (f.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'color', 'button'].includes(f.type)));
-  if (!full && key === currentKey && typing) return;
+  if (!full && key === currentKey && (typing || committingText)) return;
   keyframeUpdates = [];
   const prevKey = currentKey;
   currentKey = key;
@@ -535,8 +536,17 @@ function textTab(c) {
     ta.addEventListener('input', () => { if (!started) { checkpoint(); started = true; } p.texts[i] = ta.value; changed('drag'); app.player.requestRender(); });
     ta.addEventListener('blur', () => {
       if (!started) return;
-      if (timer) { const secs = parseClock(ta.value); if (secs != null) retimeTimer(c, secs); ta.value = p.texts[i] = runTime(); }
-      changed();
+      started = false;
+      if (timer) {
+        const secs = parseClock(ta.value);
+        if (secs != null) retimeTimer(c, secs);
+        ta.value = p.texts[i] = runTime();
+        if (currentKey === c.id) headEl.querySelector('.sub').textContent = fmtDur(c.duration);
+      }
+      // The pointer or Tab key may already be moving to another inspector control.
+      // Keep that control attached while notifying the timeline and autosave.
+      committingText = true;
+      try { changed(); } finally { committingText = false; }
     });
     if (timer) ta.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ta.blur(); } });
     return h('div', { style: { marginBottom: '8px' } }, h('div.hint', { style: { marginBottom: '4px' } }, timer ? 'Timer length' : labels?.[i] ?? (i === 0 ? 'Main text' : `Text ${i + 1}`)), ta,

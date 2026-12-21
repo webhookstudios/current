@@ -109,6 +109,7 @@ export const mainTrack = () => store.project.tracks.find((t) => t.main) || video
 
 // Longest a clip may be, given its source.
 export function maxDuration(c) {
+  if (c.type === 'video' && c.speed > 0 && c.speed < 0.001) return Infinity; // freeze frames
   if (c.type === 'video' || c.type === 'audio') {
     const m = mediaById(c.mediaId);
     if (m?.duration) return (m.duration - c.in) / (c.speed || 1);
