@@ -70,7 +70,7 @@ async function boot() {
     }
   };
 
-  startTheme();
+  await startTheme();
   buildTopbar();
   loadBrand();
   initLibrary(document.getElementById('library'));

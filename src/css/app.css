@@ -110,8 +110,20 @@ input[type=color]::-webkit-color-swatch { border: 0; border-radius: 4px; }
    The work areas stay a dark neutral grey in every theme. A light theme lights only the header, the
    side rails and the start screen's side panel; inside them the text, hover and accent colours swap. */
 .dropdown .menu-el { padding: 2px 0 4px; }
-.dropdown .sedge-theme-picker { --sg-window-bg: var(--bg3); --sg-accent-bg: var(--accent); --sg-line: var(--line2); --sg-badge-bg: rgba(var(--accent-rgb), 0.22); color: var(--fg); }
-.dropdown .sedge-theme-picker .sedge-picker-label { color: var(--fg3); opacity: 1; }
+.dropdown:has(.current-theme-menu) { max-height: calc(100vh - 64px); overflow-y: auto; }
+.current-theme { --sg-window-bg: var(--bg3); --sg-accent-bg: var(--accent); --sg-line: var(--line2); --sg-badge-bg: rgba(var(--accent-rgb), 0.22); color: var(--fg); }
+.current-theme-menu summary { padding: 7px 9px; border-radius: 5px; cursor: pointer; }
+.current-theme-menu summary:hover { background: var(--accent2); }
+.theme-sample { float: right; width: 20px; height: 16px; border: 1px solid var(--line2); border-radius: 5px; margin-left: 12px; }
+.current-theme .sedge-picker-label { color: var(--fg3); opacity: 1; }
+.current-theme [hidden] { display: none; }
+.theme-fixed { font-size: 11px; color: var(--fg3); text-align: center; }
+.theme-follow { border-top: 1px solid var(--line); margin: 4px 6px 0; padding: 8px 3px 3px; }
+.theme-follow-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.theme-follow-toggle input { accent-color: var(--accent); cursor: pointer; }
+.theme-follow-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 3px; color: var(--fg3); font-size: 11px; }
+.theme-grove { padding: 2px 0; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; }
+.theme-grove:hover { text-decoration: underline; }
 html[data-chrome="light"] :is(.topbar, .lib-tabs, .start-side) {
   --fg: var(--chrome-fg); --fg2: var(--chrome-fg2); --fg3: var(--chrome-fg2); --bg3: var(--chrome-hover); --line2: var(--chrome-line);
   --accent: var(--chrome-accent); --accent-rgb: var(--chrome-accent-rgb); color: var(--chrome-fg);

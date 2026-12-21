@@ -18,6 +18,7 @@ mod paths;
 mod providers;
 mod scheme;
 mod selftest;
+mod shared_theme;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -157,6 +158,9 @@ fn main() {
             commands::shell_show_item,
             commands::shell_open_export,
             commands::shell_open_external,
+            shared_theme::theme_state,
+            shared_theme::theme_save,
+            shared_theme::theme_open_grove,
             commands::app_info,
             commands::win_set_title,
             commands::win_minimize,

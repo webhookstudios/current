@@ -20,7 +20,7 @@ fn err(e: impl std::fmt::Display) -> String {
 }
 
 /// Keep the last complete file until the replacement has been written to disk.
-fn write_atomic(p: &Path, bytes: &[u8]) -> Res<()> {
+pub(crate) fn write_atomic(p: &Path, bytes: &[u8]) -> Res<()> {
     static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
     let dir = p.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let (tmp, mut file) = loop {
