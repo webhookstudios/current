@@ -38,7 +38,7 @@ Use the Assistant to draft a first cut or request an edit. Choose **Local model 
 
 ## Download and install
 
-Download `current_2.0.1_amd64.deb` from the [Current 2.0 Ubuntu release](https://github.com/webhookstudios/current/releases/tag/linux-2.0.1). From the download folder, run the following command and open **Current** from the apps menu.
+Download `current_2.0.1_amd64.deb` from the [Current 2.0 Ubuntu release](https://github.com/webhookstudios/current/releases/tag/2.0.1). From the download folder, run the following command and open **Current** from the apps menu.
 
 ```bash
 sudo apt install ./current_2.0.1_amd64.deb

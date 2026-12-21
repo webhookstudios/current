@@ -6,7 +6,7 @@ A video editor built around ready-made templates. Drag animated titles, transiti
 
 Current 2.0 is available first for Ubuntu 26.04 LTS on x86-64 PCs. The Windows and macOS builds are pending platform testing.
 
-[Download Current 2.0.1 for Ubuntu](https://github.com/webhookstudios/current/releases/tag/linux-2.0.1) · [Quick-start guide](docs/quick-start.md) · [Release notes](RELEASE-NOTES.md)
+[Download Current 2.0.1 for Ubuntu](https://github.com/webhookstudios/current/releases/tag/2.0.1) · [Quick-start guide](docs/quick-start.md) · [Release notes](RELEASE-NOTES.md)
 
 ![The Current editor](docs/screenshots/editor.png)
 
@@ -91,7 +91,7 @@ Either way:
 
 The first Current 2.0 package is for Ubuntu 26.04 LTS on x86-64 PCs. Current needs a WebGL 2-capable GPU. APT installs the runtime dependencies, including FFmpeg.
 
-Download `current_2.0.1_amd64.deb` from the [Ubuntu release](https://github.com/webhookstudios/current/releases/tag/linux-2.0.1). Open a terminal in the download folder and run the following command.
+Download `current_2.0.1_amd64.deb` from the [Ubuntu release](https://github.com/webhookstudios/current/releases/tag/2.0.1). Open a terminal in the download folder and run the following command.
 
 ```bash
 sudo apt install ./current_2.0.1_amd64.deb
@@ -127,7 +127,7 @@ Hover any button to see what it does; a greyed-out one also says what to select 
 
 ## Build and test on Ubuntu
 
-Install a current stable Rust toolchain and the build dependencies. Run these commands from the [2.0 source checkout](https://github.com/webhookstudios/current/tree/linux-2.0.1).
+Install a current stable Rust toolchain and the build dependencies. Run these commands from the [2.0 source checkout](https://github.com/webhookstudios/current/tree/2.0.1).
 
 ```bash
 sudo apt install build-essential pkg-config libssl-dev libdbus-1-dev libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev ffmpeg xz-utils
