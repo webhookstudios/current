@@ -163,6 +163,6 @@ Current has no accounts, analytics or tracking, and sends nothing to webhookstud
 
 ## License
 
-GPL-2.0-or-later. Bundled fonts are under the SIL Open Font License 1.1, except DejaVu Serif (its own free licence, `src/fonts/LICENSE-DejaVu.txt`). The Ubuntu package uses the system FFmpeg and lists bundled component notices in `/usr/share/doc/current/copyright`.
+GPL-2.0-or-later, with a [plugin exception](LICENSE-EXCEPTION.md): plugins that use only Current's plugin interface can carry their own license. Bundled fonts are under the SIL Open Font License 1.1, except DejaVu Serif (its own free licence, `src/fonts/LICENSE-DejaVu.txt`). The Ubuntu package uses the system FFmpeg and lists bundled component notices in `/usr/share/doc/current/copyright`.
 
 Claude is a trademark of Anthropic, PBC. Current is an independent app, not made or endorsed by Anthropic.
