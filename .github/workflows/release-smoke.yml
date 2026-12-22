@@ -51,9 +51,12 @@ jobs:
       - name: macOS FFmpeg
         if: runner.os == 'macOS'
         run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            brew install ffmpeg
-          fi
+          # Ready-made builds, the same FFmpeg the .dmg bundles. Homebrew can spend the whole job compiling.
+          scripts/mac-tools.sh
+          curl -fsSL -o ffprobe.zip https://evermeet.cx/ffmpeg/ffprobe-9.0.2.zip
+          unzip -oq ffprobe.zip -d vendor/mac
+          rm ffprobe.zip
+          echo "$PWD/vendor/mac" >> "$GITHUB_PATH"
       - name: Build the native editor
         run: cargo build --locked --release
         working-directory: rust/app

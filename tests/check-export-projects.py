@@ -13,6 +13,10 @@ import wave
 
 FFMPEG = os.environ.get("CURRENT_FFMPEG", "ffmpeg")
 FFPROBE = os.environ.get("CURRENT_FFPROBE", "ffprobe")
+# Newer FFmpeg removed -vsync; FFmpeg 4.x does not have -fps_mode.
+KEEP_FRAMES = (("-fps_mode", "passthrough") if "-fps_mode" in subprocess.run(
+    [FFMPEG, "-hide_banner", "-h", "long"], capture_output=True, text=True, errors="replace").stdout
+    else ("-vsync", "0"))
 PULSES = (0.5, 1.25, 1.7)
 
 
@@ -57,7 +61,7 @@ def probe(s, *args):
 def read_frames(path):
     data = subprocess.check_output([
         FFMPEG, "-v", "error", "-threads", "2", "-i", str(path), "-map", "0:v:0",
-        "-vf", "scale=60:60", "-filter_threads", "1", "-vsync", "0", "-pix_fmt", "gray",
+        "-vf", "scale=60:60", "-filter_threads", "1", *KEEP_FRAMES, "-pix_fmt", "gray",
         "-threads", "1", "-f", "rawvideo", "-"
     ])
     return [data[i:i + 3600] for i in range(0, len(data), 3600)]
