@@ -4,9 +4,9 @@
 
 A video editor built around ready-made templates. Drag animated titles, transitions, effects, color filters, stickers, backgrounds, music and sound effects onto a multi-track timeline, layer clips with green screen and picture-in-picture, clean up audio, and export to MP4, MOV, WebM or MP3.
 
-Current 2.0 is available first for Ubuntu 26.04 LTS on x86-64 PCs. The Windows and macOS builds are pending platform testing.
+Current 2.0 is available for Ubuntu, Windows and macOS. The Windows and macOS versions are new, so please report anything that does not work.
 
-[Download Current 2.0.1 for Ubuntu](https://github.com/webhookstudios/current/releases/tag/2.0.1) · [Quick-start guide](docs/quick-start.md) · [Release notes](RELEASE-NOTES.md)
+[Download Current 2.0.1](https://github.com/webhookstudios/current/releases/tag/2.0.1) · [Quick-start guide](docs/quick-start.md) · [Release notes](RELEASE-NOTES.md)
 
 ![The Current editor](docs/screenshots/editor.png)
 
@@ -87,11 +87,18 @@ Either way:
 - Split audio clips like any other clip, and **Detach audio** from a video to edit it on its own track.
 - Speed changes keep the natural pitch.
 
+## Install on Windows and macOS
+
+Download from the [2.0.1 release](https://github.com/webhookstudios/current/releases/tag/2.0.1).
+
+- **Windows (64-bit):** run `Current-2.0.1-windows-x64-setup.exe`. The installer is not code-signed, so if SmartScreen warns you, choose **More info**, then **Run anyway**.
+- **macOS 12 or newer (Apple Silicon and Intel):** open `Current-2.0.1-mac-universal.dmg` and drag Current to Applications. The app is not notarized by Apple, so macOS blocks the first launch. Try to open it, then go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+
 ## Install on Ubuntu
 
-The first Current 2.0 package is for Ubuntu 26.04 LTS on x86-64 PCs. Current needs a WebGL 2-capable GPU. APT installs the runtime dependencies, including FFmpeg.
+The Current 2.0 package is for Ubuntu 26.04 LTS on x86-64 PCs. Current needs a WebGL 2-capable GPU. APT installs the runtime dependencies, including FFmpeg.
 
-Download `current_2.0.1_amd64.deb` from the [Ubuntu release](https://github.com/webhookstudios/current/releases/tag/2.0.1). Open a terminal in the download folder and run the following command.
+Download `current_2.0.1_amd64.deb` from the [2.0.1 release](https://github.com/webhookstudios/current/releases/tag/2.0.1). Open a terminal in the download folder and run the following command.
 
 ```bash
 sudo apt install ./current_2.0.1_amd64.deb
@@ -163,6 +170,6 @@ Current has no accounts, analytics or tracking, and sends nothing to webhookstud
 
 ## License
 
-GPL-2.0-or-later, with a [plugin exception](LICENSE-EXCEPTION.md): plugins that use only Current's plugin interface can carry their own license. Bundled fonts are under the SIL Open Font License 1.1, except DejaVu Serif (its own free licence, `src/fonts/LICENSE-DejaVu.txt`). The Ubuntu package uses the system FFmpeg and lists bundled component notices in `/usr/share/doc/current/copyright`.
+GPL-2.0-or-later, with a [plugin exception](LICENSE-EXCEPTION.md): plugins that use only Current's plugin interface can carry their own license. Bundled fonts are under the SIL Open Font License 1.1, except DejaVu Serif (its own free licence, `src/fonts/LICENSE-DejaVu.txt`). The Windows and macOS installers include FFmpeg (GPL) and whisper.cpp (MIT). The Ubuntu package uses the system FFmpeg and lists bundled component notices in `/usr/share/doc/current/copyright`.
 
 Claude is a trademark of Anthropic, PBC. Current is an independent app, not made or endorsed by Anthropic.

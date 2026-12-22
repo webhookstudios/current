@@ -1,6 +1,8 @@
-# Current 2.0.1 for Ubuntu
+# Current 2.0.1
 
-**Ubuntu 26.04 LTS · x86-64**
+**Ubuntu 26.04 LTS (x86-64) · Windows (64-bit) · macOS 12 or newer (Apple Silicon and Intel)**
+
+This is the first 2.0 release for Windows and macOS.
 
 ## New in 2.0.1
 
@@ -38,13 +40,17 @@ Use the Assistant to draft a first cut or request an edit. Choose **Local model 
 
 ## Download and install
 
-Download `current_2.0.1_amd64.deb` from the [Current 2.0 Ubuntu release](https://github.com/webhookstudios/current/releases/tag/2.0.1). From the download folder, run the following command and open **Current** from the apps menu.
+- **Windows:** run `Current-2.0.1-windows-x64-setup.exe`. It is not code-signed, so if SmartScreen warns you, choose **More info**, then **Run anyway**.
+- **macOS:** open `Current-2.0.1-mac-universal.dmg` and drag Current to Applications. It is not notarized, so try to open it once, then choose **Open Anyway** under **System Settings → Privacy & Security**.
+- **Ubuntu:** download `current_2.0.1_amd64.deb`, then run this from the download folder and open **Current** from the apps menu.
 
 ```bash
 sudo apt install ./current_2.0.1_amd64.deb
 ```
 
-The Ubuntu release passed editing, recovery, relinking, portrait export, and a longer 1080p mixed-media export. Windows and macOS releases will follow platform testing.
+**Testing:** the Ubuntu release passed editing, recovery, relinking, portrait export, and a longer 1080p mixed-media export. The Windows build passed the automated editing and export tests. The macOS editor has not been through automated testing. Captions, recording and the Assistant have not been tested on Windows or macOS.
+
+**Included components:** the Windows installer includes a GPL build of FFmpeg from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) ([FFmpeg source](https://github.com/FFmpeg/FFmpeg), [license](https://www.gnu.org/licenses/gpl-3.0.html)). The macOS app carries its FFmpeg license and source links inside it. Both include [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT).
 
 Open **Quick-start Guide** from the start screen or **Help**, or read the [Quick-start guide](docs/quick-start.md) alongside the app. When an export finishes, **Play video** opens it in your default player.
 
