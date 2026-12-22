@@ -286,6 +286,202 @@ add('Creative', 'swipe-reveal', 'Color Swipe', `float e1 = eio(clamp(p * 1.6, 0.
 add('Distort', 'sliced', 'Sliced', `float row = floor(uv.y * 12.0); float dir = mod(row, 2.0) * 2.0 - 1.0; float e = eio(clamp(p * 1.3 - row * 0.02, 0.0, 1.0));
   vec2 qa = uv + vec2(dir * e, 0.0), qb = uv + vec2(dir * (e - 1.0), 0.0); return Ab(qa) + Bb(qb);`);
 
+// Collection transitions keep the source and destination intact at both ends.
+add('Basic', 'tr-index', 'Index Page Turn', `
+  float e = smoothstep(0.0,1.0,p);
+  float d = uv.x - (1.25*e - 0.125);
+  float paper = 1.0 - smoothstep(0.078,0.081,abs(d));
+  float tab = (1.0-smoothstep(0.064,0.067,abs(d))) * smoothstep(0.86,0.865,uv.y);
+  vec4 page = mix(vec4(0.98,0.957,0.906,1.0),vec4(0.639,0.208,0.102,1.0),tab);
+  return mix(mix(B(uv),A(uv),step(0.0,d)),page,paper);`);
+add('Basic', 'tr-baseline', 'Baseline Soft Push', `
+  float k = smoothstep(0.0, 1.0, p);
+  vec2 a = (uv - 0.5) * (1.0 - 0.045*k) + 0.5;
+  vec2 b = (uv - 0.5) * (0.955 + 0.045*k) + 0.5;
+  return mix(A(a), B(b), k);`);
+add('Professional', 'tr-briefing', 'Briefing Rule Wipe', `
+  float d = eio(p)*1.18 - 0.09 - uv.x;
+  vec4 shot = mix(A(uv), B(uv), smoothstep(0.0, 0.004, d));
+  vec4 rule = mix(vec4(0.071,0.141,0.216,1.0), vec4(0.298,0.824,0.765,1.0), step(0.024,d));
+  return mix(shot, rule, 1.0 - smoothstep(0.032,0.036,abs(d)));`);
+add('Cinematic', 'tr-meridian', 'Meridian Film Fade', `
+  vec4 ink = vec4(0.033,0.028,0.022,1.0);
+  vec4 outShot = mix(A(uv), ink, smoothstep(0.0,0.48,p));
+  return mix(outShot, B(uv), smoothstep(0.52,1.0,p));`);
+add('Creative', 'tr-folio', 'Folio Split Cut', `
+  float row = floor(min(uv.y,0.9999)*3.0);
+  float k = smoothstep(row*0.11,0.78+row*0.11,p);
+  float d = k*1.08 - 0.04 - uv.x;
+  vec4 shot = mix(A(uv), B(uv), step(0.0,d));
+  return mix(shot, vec4(0.98,1.0,0.44,1.0),1.0-smoothstep(0.014,0.018,abs(d)));`);
+add('Playful', 'tr-postcard', 'Postcard Paper Sweep', `
+  float edge = uv.y + (uv.x-0.5)*0.12 + 0.015*sin(uv.x*9.0);
+  float d = smoothstep(0.0,1.0,p)*1.28 - 0.14 - edge;
+  vec4 shot = mix(A(uv),B(uv),step(0.0,d));
+  return mix(shot,vec4(1.0,0.93,0.57,1.0),1.0-smoothstep(0.019,0.024,abs(d)));`);
+
+const addReveal = (cat, id, name, body) => add(cat, id, name, `
+  if (p <= 0.0) return A(uv);
+  if (p >= 1.0) return B(uv);
+  ${body}`);
+
+// Professional cuts use controlled motion and clean edges.
+addReveal('Professional', 'cut-column-reveal', 'Column Reveal', `
+  float column = min(floor(uv.x * 3.0), 2.0);
+  float delay = 0.11 * column;
+  float edge = smoothstep(delay, delay + 0.77, p) * 1.02 - 0.01;
+  return mix(A(uv), B(uv), smoothstep(-0.009, 0.009, edge - uv.y));`);
+addReveal('Professional', 'cut-header-sweep', 'Header Sweep', `
+  float d = uv.y - (1.04 - eio(p) * 1.08);
+  vec4 shot = mix(A(uv), B(uv), smoothstep(-0.004, 0.004, d));
+  float line = 1.0 - smoothstep(0.003, 0.008, abs(d));
+  return mix(shot, vec4(0.91, 0.94, 0.96, 1.0), line * sin(p * PI) * 0.85);`);
+addReveal('Professional', 'cut-split-panel', 'Split Panel', `
+  float e = eio(p), side = step(0.5, uv.x) * 2.0 - 1.0;
+  vec4 panel = Ab(uv - vec2(side * e * 0.52, 0.0));
+  float seam = smoothstep(e * 0.51 - 0.007, e * 0.51 + 0.007, abs(uv.x - 0.5));
+  panel *= seam;
+  return panel + B(uv) * (1.0 - panel.a);`);
+addReveal('Professional', 'cut-framed-reveal', 'Framed Reveal', `
+  vec2 d = abs(uv - 0.5) * 2.0;
+  float edge = smoothstep(0.0, 1.0, p) * 1.05 - 0.025 - max(d.x, d.y);
+  vec4 shot = mix(A(uv), B(uv), smoothstep(-0.008, 0.008, edge));
+  float rule = (1.0 - smoothstep(0.002, 0.010, abs(edge))) * sin(p * PI);
+  return mix(shot, vec4(0.95, 0.97, 1.0, 1.0), rule * 0.62);`);
+addReveal('Professional', 'cut-report-slide', 'Report Slide', `
+  float e = eio(p);
+  vec4 outgoing = A(vec2(uv.x + (1.0 - uv.x) * e * 0.12, uv.y));
+  vec4 incoming = Bb(uv - vec2(1.0 - e, 0.0));
+  float shadow = exp(-max(0.0, 1.0 - e - uv.x) * 72.0) * sin(p * PI) * 0.24;
+  outgoing.rgb *= 1.0 - shadow;
+  return incoming + outgoing * (1.0 - incoming.a);`);
+addReveal('Professional', 'cut-grid-take', 'Grid Take', `
+  vec2 cell = step(vec2(0.5), uv);
+  float delay = (cell.x + 2.0 * (1.0 - cell.y)) * 0.13;
+  float e = smoothstep(delay, delay + 0.55, p);
+  return mix(A(uv), B(uv), e);`);
+addReveal('Professional', 'cut-lower-band', 'Lower Band Reveal', `
+  float low = smoothstep(0.0, 0.51, p) * 1.02 - 0.01;
+  float high = smoothstep(0.21, 1.0, p) * 1.02 - 0.01;
+  float edge = uv.y < 0.31 ? low - uv.x : high - (1.0 - uv.x);
+  return mix(A(uv), B(uv), smoothstep(-0.009, 0.009, edge));`);
+addReveal('Professional', 'cut-corner-rule', 'Corner Rule', `
+  float d = eio(p) * 1.10 - 0.05 - dot(uv, vec2(0.71, 0.29));
+  vec4 shot = mix(A(uv), B(uv), smoothstep(-0.005, 0.005, d));
+  float rule = 1.0 - smoothstep(0.002, 0.006, abs(d - 0.012));
+  return mix(shot, vec4(0.88, 0.92, 0.98, 1.0), rule * sin(p * PI) * 0.82);`);
+addReveal('Professional', 'cut-card-stack', 'Card Stack', `
+  float e = eio(p), scale = mix(0.82, 1.0, e);
+  vec2 center = vec2(0.5, 0.50 - (1.0 - e) * 1.02);
+  vec2 q = (uv - center) / scale + 0.5;
+  vec4 incoming = Bb(q);
+  vec2 edge = max(abs(q - 0.5) - 0.5, 0.0);
+  float shadow = exp(-length(edge) * 42.0) * sin(p * PI) * 0.38;
+  vec4 old = A(uv);
+  old.rgb *= 1.0 - shadow;
+  return incoming + old * (1.0 - incoming.a);`);
+
+// Cinematic cuts reference focus, optics and film transport.
+addReveal('Cinematic', 'cut-rack-focus', 'Rack Focus', `
+  vec4 a = A(uv), b = B(uv);
+  float ra = smoothstep(0.05, 0.56, p) * 0.022;
+  float rb = (1.0 - smoothstep(0.42, 0.96, p)) * 0.026;
+  for (int i = 0; i < 10; i++) {
+    float theta = float(i) * 2.399963;
+    vec2 tap = vec2(cos(theta) / aspect(), sin(theta)) * sqrt((float(i) + 1.0) / 10.0);
+    a += A(uv + tap * ra); b += B(uv + tap * rb);
+  }
+  return mix(a, b, smoothstep(0.37, 0.63, p)) / 11.0;`);
+addReveal('Cinematic', 'cut-match-push', 'Match Push', `
+  float e = smoothstep(0.0, 1.0, p);
+  vec2 a = 0.5 + (uv - 0.5) / (1.0 + 0.62 * e);
+  vec2 b = 0.5 + (uv - 0.5) / (1.0 + 0.19 * (1.0 - e));
+  return mix(A(a), B(b), smoothstep(0.29, 0.68, p));`);
+addReveal('Cinematic', 'cut-lens-iris', 'Lens Iris', `
+  vec2 q = (uv - 0.5) * vec2(aspect(), 1.0);
+  float angle = atan(q.y, q.x + 0.000001);
+  float facet = cos(mod(angle + p * 0.45, PI / 3.0) - PI / 6.0);
+  float d = length(q) * facet;
+  float radius = (eio(p) * 0.55 - 0.015) * length(vec2(aspect(), 1.0));
+  float feather = 0.013 * length(vec2(aspect(), 1.0));
+  return mix(A(uv), B(uv), smoothstep(-feather, feather, radius - d));`);
+addReveal('Cinematic', 'cut-film-gate', 'Film Gate', `
+  float travel = smoothstep(0.0, 1.0, p);
+  vec2 q = uv + vec2(0.0, travel);
+  vec4 shot = q.y < 1.0 ? A(q) : B(q - vec2(0.0, 1.0));
+  float splice = 1.0 - smoothstep(0.006, 0.024, abs(q.y - 1.0));
+  shot.rgb *= 1.0 - splice * sin(p * PI) * 0.78;
+  return shot;`);
+addReveal('Cinematic', 'cut-shutter-pass', 'Shutter Pass', `
+  float d = dot(uv, vec2(0.84, 0.16)) - (eio(p) * 1.28 - 0.14);
+  vec4 shot = mix(A(uv), B(uv), 1.0 - smoothstep(-0.015, 0.015, d));
+  float blade = (1.0 - smoothstep(0.026, 0.082, abs(d))) * sin(p * PI);
+  shot.rgb *= 1.0 - blade * 0.96;
+  return shot;`);
+addReveal('Cinematic', 'cut-tilt-blur', 'Tilt Blur', `
+  float peak = sin(p * PI);
+  vec2 q = vec2((uv.x - 0.5) * aspect(), uv.y - 0.5);
+  float turn = peak * 0.14;
+  vec2 a = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * q;
+  vec2 b = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * q;
+  vec2 size = vec2(aspect(), 1.0) * (1.0 + 0.36 * peak);
+  a = 0.5 + a / size; b = 0.5 + b / size;
+  vec2 tap = vec2(0.010, 0.021) * peak;
+  vec4 outgoing = (A(a - tap) + 2.0 * A(a) + A(a + tap)) * 0.25;
+  vec4 incoming = (B(b - tap) + 2.0 * B(b) + B(b + tap)) * 0.25;
+  return mix(outgoing, incoming, smoothstep(0.33, 0.67, p));`);
+addReveal('Cinematic', 'cut-exposure-roll', 'Exposure Roll', `
+  vec4 a = A(uv), b = B(uv);
+  float dip = sin(p * PI);
+  a.rgb *= 1.0 - dip * vec3(0.34, 0.48, 0.65);
+  b.rgb *= 1.0 - dip * vec3(0.62, 0.47, 0.28);
+  return mix(a, b, smoothstep(0.36, 0.64, p));`);
+addReveal('Cinematic', 'cut-silhouette', 'Silhouette Reveal', `
+  vec4 a = A(uv);
+  float luma = dot(a.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float edge = smoothstep(0.0, 1.0, p) * 1.22 - 0.11;
+  return mix(a, B(uv), smoothstep(luma - 0.10, luma + 0.10, edge));`);
+addReveal('Cinematic', 'cut-anamorphic-streak', 'Anamorphic Streak', `
+  float d = uv.x - (smoothstep(0.0, 1.0, p) * 1.28 - 0.14);
+  vec4 shot = mix(A(uv), B(uv), 1.0 - smoothstep(-0.09, 0.09, d));
+  float ray = exp(-abs(uv.y - 0.58) * 145.0 - abs(d) * 9.0);
+  float glow = exp(-length(vec2(d * 7.0, (uv.y - 0.58) * 23.0)) * 2.0);
+  shot.rgb += vec3(0.48, 0.66, 1.0) * (ray * 0.48 + glow * 0.31) * sin(p * PI) * shot.a;
+  return shot;`);
+
+addReveal('Playful', 'cut-sticker-pop', 'Sticker Pop', `
+  vec2 q = (uv - 0.5) * vec2(aspect(), 1.0);
+  float edge = length(q) + 0.019 * cos(atan(q.y, q.x + 0.000001) * 9.0);
+  float reach = smoothstep(0.0, 1.0, p) + 0.13 * sin(p * 2.0 * PI) * sin(p * PI);
+  float r = (reach * 0.58 - 0.026) * length(vec2(aspect(), 1.0));
+  vec4 shot = mix(A(uv), B(uv), smoothstep(-0.008, 0.008, r - edge));
+  float rim = (1.0 - smoothstep(0.010, 0.020, abs(r - edge))) * sin(p * PI);
+  return mix(shot, vec4(1.0, 0.97, 0.87, 1.0), rim);`);
+addReveal('Playful', 'cut-color-tiles', 'Color Tiles', `
+  vec2 grid = uv * vec2(6.0, 4.0);
+  vec2 cell = floor(grid);
+  float wait = (cell.x + 0.75 * cell.y) * 0.045;
+  float t = smoothstep(wait, wait + 0.64, p);
+  float face = step(1.0 - t, fract(grid).y);
+  vec4 color = cell.x + cell.y > 4.0 ? vec4(0.98, 0.49, 0.29, 1.0) : vec4(0.17, 0.78, 0.68, 1.0);
+  return mix(A(uv), mix(B(uv), color, sin(t * PI) * 0.78), face);`);
+addReveal('Playful', 'cut-comic-panels', 'Comic Panels', `
+  float x = uv.x + (uv.y - 0.5) * 0.25;
+  float panel = clamp(floor(x * 3.0), 0.0, 2.0);
+  float t = smoothstep(panel * 0.12, 0.70 + panel * 0.12, p);
+  float reveal = 1.0 - smoothstep(-0.01, 0.01, 1.02 - t * 1.04 - uv.y);
+  vec4 shot = mix(A(uv), B(uv), reveal);
+  float line = 1.0 - smoothstep(0.006, 0.022, min(abs(x - 0.333), abs(x - 0.666)));
+  return mix(shot, vec4(0.085, 0.063, 0.12, 1.0), line * sin(p * PI));`);
+addReveal('Playful', 'cut-confetti', 'Confetti Reveal', `
+  vec2 grid = uv * vec2(16.0, 10.0);
+  float seed = rand(floor(grid));
+  float t = clamp((p - seed * 0.52) * 2.08, 0.0, 1.0);
+  vec2 q = abs(fract(grid) - 0.5);
+  float reveal = smoothstep(-0.012, 0.012, t * 0.53 - max(q.x, q.y));
+  vec4 color = seed < 0.5 ? vec4(0.31, 0.67, 0.98, 1.0) : vec4(0.99, 0.76, 0.24, 1.0);
+  return mix(A(uv), mix(B(uv), color, sin(t * PI) * 0.76), reveal);`);
+
 export const TRANSITIONS = T;
 export const TRANSITION_CATS = [...new Set(T.map((t) => t.cat))];
 export const transitionById = (id) => T.find((t) => t.id === id) || T[0];

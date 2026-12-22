@@ -5,6 +5,7 @@ import { store, edit, mediaById, cloneClip, select, clipById } from '../state.js
 import { peaks, playPath, loadPeaks } from '../engine/media.js';
 import { app } from '../actions.js';
 import { modal, slider, toast } from './widgets.js';
+import { shiftClipKeyframes } from '../engine/keyframes.js';
 
 const PPS = 50; // waveform peaks per second
 
@@ -47,7 +48,7 @@ export function removePauses(c, pauses) {
   if (!keep.length) return [];
   const removed = c.duration - keep.reduce((s, [a, b]) => s + b - a, 0);
   const p = store.project, speed = c.speed || 1;
-  const orig = { in: c.in || 0, start: c.start, end: c.start + c.duration, tOut: c.tOut, fadeOut: c.fadeOut };
+  const orig = { in: c.in || 0, start: c.start, end: c.start + c.duration, tOut: c.tOut, fadeOut: c.fadeOut, keyframes: c.keyframes };
   const ids = [];
   edit(() => {
     for (const o of p.clips) if (o.trackId === c.trackId && o.id !== c.id && o.start >= orig.end - 0.001) o.start -= removed;
@@ -57,6 +58,7 @@ export function removePauses(c, pauses) {
       part.start = t;
       part.in = orig.in + a * speed;
       part.duration = b - a;
+      shiftClipKeyframes(part, a, orig.keyframes);
       if (i > 0) { part.tIn = null; part.fadeIn = 0; }
       if (i < keep.length - 1) { part.tOut = null; part.fadeOut = 0; } else { part.tOut = orig.tOut; part.fadeOut = Math.min(orig.fadeOut || 0, part.duration); }
       if (i > 0) p.clips.push(part);

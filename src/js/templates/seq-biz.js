@@ -1281,7 +1281,7 @@ seq('visit', 'Visit Us', 'white', { sfx: [['sfx-drop', 0.9]], texts: ['Visit us'
 seq('offices', 'Our Offices', 'slate', { sfx: [['sfx-drop', 0.9]], texts: ['Our offices', 'London', 'New York', 'Singapore', 'Sydney'] }, offices);
 seq('partners', 'Our Partners', 'mist', { sfx: sw, texts: ['Trusted by teams everywhere', 'Partner A', 'Partner B', 'Partner C', 'Partner D', 'Partner E', 'Partner F'] }, partners);
 seq('announcement', 'Announcement', 'carbon', { sfx: [['sfx-notify', 0.1]], texts: ['Announcement', 'We’re opening a new studio in Lisbon', 'Doors open in March 2027'] }, announce);
-seq('event', 'Event Date', 'mist', { sfx: pop, texts: ['Save the date', 'Annual Summit 2027', 'Mar', '18', '9:00 am – 5:00 pm', 'Riverside Conference Centre'] }, eventDate);
+seq('event', 'Event Date', 'mist', { sfx: pop, texts: ['Save the date', 'Annual Summit 2027', 'Mar', '18', '9:00 am – 5:00 pm', 'Riverside Conference Center'] }, eventDate);
 seq('qa', 'Q&A Break', 'deep', { sfx: pop, texts: ['Q&A', 'Your questions, answered', 'Send yours to questions@company.com'] }, qa);
 seq('divider', 'Section Divider', 'slate', { sfx: wh, texts: ['Section', '03', 'Financial Overview'] }, divider);
 seq('agenda', 'Agenda Checkpoint', 'white', { dur: 7, sfx: sw, texts: ['Agenda', 'Welcome and introductions', 'This year’s results', 'Our roadmap', 'Questions', '3'] }, agendaNow);

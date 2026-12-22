@@ -67,8 +67,12 @@ try {
     late.forEach((c) => log('  stays after the speech:', (c.start + c.duration).toFixed(2), c.params.texts[0]));
     check(early.length <= 1, `each caption appears as its words are spoken (${early.length} start early)`);
     check(late.length <= 1, `and leaves soon after (${late.length} linger over a pause)`);
-    const find = caps.find((c) => c.params.texts[0].startsWith('Find the'));
-    check(find && find.start > 29.2 && find.start < 29.9, `"Find the…" appears with the speech at 29.5 s (${find?.start.toFixed(2)})`);
+    // The first phrase after this pause is "Open the page layout tab to
+    // find the print settings". Whisper versions split it at different words.
+    const start = caps.findIndex(c => c.start > 29.2 && c.start < 29.9);
+    const phrase = caps.slice(start, start + 3).filter(c => c.start < 33).map(c => c.params.texts[0]).join(' ');
+    check(start >= 0 && loudIn(caps[start].start, caps[start].start + 0.6) && /find the print settings/i.test(phrase),
+      `print settings instruction starts with speech at 29.5 s (${caps[start]?.start.toFixed(2)})`);
     check(!caps.some((c) => c.params.texts[0].split(' ').length === 1 && caps.length > 1 && /[.!?]$/.test(c.params.texts[0]) && c.duration < 3), 'no word left alone at the end of a sentence');
     const status2 = await window.native.captionsStatus();
     check(status2.models.standard.have, 'the model is kept for next time');

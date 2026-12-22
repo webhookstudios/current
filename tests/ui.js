@@ -1,3 +1,5 @@
+import { editorReady } from '../src/js/app.js';
+await editorReady;
 // UI walkthrough: start screen, new project, import, build a timeline, open panels, capture screenshots.
 const base = new URL('../src/js/', import.meta.url).href;
 const OUT = decodeURIComponent(new URL('./out/', import.meta.url).pathname);

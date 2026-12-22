@@ -33,7 +33,7 @@ export function luma(c) {
 export function clean(state) {
   const s = {...DEFAULTS};
   for (const k of Object.keys(DEFAULTS)) if (state && typeof state[k] === 'string') s[k] = state[k];
-  if (!(s.theme in THEMES)) s.theme = 'sedge';
+  if (!Object.hasOwn(THEMES, s.theme)) s.theme = 'sedge';
   if (!['system', 'light', 'dark'].includes(s.scheme)) s.scheme = 'system';
   if (s.accent && !/^#[0-9a-fA-F]{6}$/.test(s.accent)) s.accent = '';
   return s;
@@ -102,8 +102,12 @@ export class LocalStore {
   }
   get(key) { return this.s[key]; }
   set(key, value) {
-    if (this.s[key] === value) return;
-    this.s = clean({...this.s, [key]: value});
+    this.replace({...this.s, [key]: value}, key);
+  }
+  replace(state, key = 'theme') {
+    const next = clean(state);
+    if (Object.keys(DEFAULTS).every(k => next[k] === this.s[k])) return;
+    this.s = next;
     try { localStorage.setItem(this.key, JSON.stringify(this.s)); } catch { /* still applies until the page closes */ }
     for (const fn of [...this.listeners]) fn(key);
   }

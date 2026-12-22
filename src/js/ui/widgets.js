@@ -96,7 +96,12 @@ export function showMenu(x, y, items) {
 export function modal({ title, body, actions = [], width, onClose, closable = true }) {
   const back = h('div.modal-back');
   const close = () => { back.remove(); document.removeEventListener('keydown', esc, true); onClose?.(); };
-  const esc = (e) => { if (e.key === 'Escape' && closable) { e.stopPropagation(); close(); } };
+  const esc = (e) => {
+    if (e.key === 'Escape' && closable && [...document.querySelectorAll('.modal-back')].at(-1) === back) {
+      e.stopPropagation();
+      close();
+    }
+  };
   document.addEventListener('keydown', esc, true);
   const m = h('div.modal', { style: width ? { width } : null },
     title ? h('div.modal-h', title, closable ? h('button.ibtn', { onclick: close }, icon('x')) : null) : null,
@@ -117,7 +122,15 @@ export function toast(msg, kind = '', ms = 3200) {
 
 export function confirmBox(message, detail, okLabel = 'OK') {
   return new Promise((res) => {
-    modal({ title: message, body: h('div.hint', { style: { maxWidth: '420px' } }, detail), actions: [{ label: 'Cancel', run: (c) => { c(); res(false); } }, { label: okLabel, primary: true, run: (c) => { c(); res(true); } }], onClose: () => res(false) });
+    modal({
+      title: message,
+      body: h('div.hint', { style: { maxWidth: '420px' } }, detail),
+      actions: [
+        { label: 'Cancel', run: close => close() },
+        { label: okLabel, primary: true, run: close => { res(true); close(); } },
+      ],
+      onClose: () => res(false),
+    });
   });
 }
 

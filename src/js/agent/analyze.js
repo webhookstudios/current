@@ -2,9 +2,9 @@
 // one picture, each labelled with its time), single frames, and an analysis of each file: shot changes,
 // dark, soft and shaky stretches, where the motion peaks, and quiet and loud parts of the sound.
 // Analyses are kept in the cache, keyed by the file, so each file is only analysed once.
-import { fileUrl, clamp } from '../util.js';
+import { fileUrl, clamp, uid } from '../util.js';
 import { store, mediaById } from '../state.js';
-import { playPath, images, loadPeaks, peaks } from '../engine/media.js';
+import { playPath, images, loadPeaks } from '../engine/media.js';
 import { findPauses } from '../ui/silence.js';
 
 const ANALYSIS_VERSION = 2;
@@ -18,9 +18,9 @@ function openVideo(path) {
     v.muted = true;
     v.src = fileUrl(path);
     const done = () => { v.onloadeddata = v.onerror = null; clearTimeout(limit); };
-    const limit = setTimeout(() => { done(); reject(new Error('The video took too long to open.')); }, 15000);
+    const limit = setTimeout(() => { done(); closeVideo(v); reject(new Error('The video took too long to open.')); }, 15000);
     v.onloadeddata = () => { done(); resolve(v); };
-    v.onerror = () => { done(); reject(new Error('The video could not be opened.')); };
+    v.onerror = () => { done(); closeVideo(v); reject(new Error('The video could not be opened.')); };
   });
 }
 const closeVideo = (v) => { v.removeAttribute('src'); v.load(); };
@@ -59,6 +59,37 @@ export const clockLabel = (t) => {
   return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
 };
 
+// A second WebKit decoder may be unavailable while the timeline is playing.
+// Keep the fallback independent of playback and close it after each request.
+async function pictureSource(m) {
+  const path = playPath(m);
+  try {
+    const video = await openVideo(path);
+    return {
+      width: video.videoWidth, height: video.videoHeight,
+      async draw(ctx, time, x, y, width, height) {
+        await seek(video, time);
+        ctx.drawImage(video, x, y, width, height);
+      },
+      close: () => closeVideo(video),
+    };
+  } catch (error) {
+    if (!window.native.decodeFrame || !m.width || !m.height) throw error;
+    const id = uid('assistant-frame');
+    return {
+      width: m.width, height: m.height,
+      async draw(ctx, time, x, y, width, height) {
+        const frame = await window.native.decodeFrame({
+          id, path, width, height, index: 0, rate: 30,
+          time: clamp(time, 0, Math.max(0, m.duration - 0.04)),
+        });
+        ctx.putImageData(frame, x, y);
+      },
+      close: () => window.native.decodeClose(id),
+    };
+  }
+}
+
 // One frame of a file at time t (seconds into the file), at most max pixels on its longer side.
 export async function mediaFrame(m, t = 0, max = 1024) {
   if (m.type === 'audio') throw new Error(`${m.name} is a sound file, so it has no pictures.`);
@@ -68,13 +99,12 @@ export async function mediaFrame(m, t = 0, max = 1024) {
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     return { data: jpeg(c), mediaType: 'image/jpeg', width: c.width, height: c.height };
   }
-  const v = await openVideo(playPath(m));
+  const v = await pictureSource(m);
   try {
-    await seek(v, t);
-    const c = fitCanvas(v.videoWidth, v.videoHeight, max);
-    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    const c = fitCanvas(v.width, v.height, max);
+    await v.draw(c.getContext('2d'), t, 0, 0, c.width, c.height);
     return { data: jpeg(c), mediaType: 'image/jpeg', width: c.width, height: c.height };
-  } finally { closeVideo(v); }
+  } finally { await v.close(); }
 }
 
 // count frames spread evenly from `from` to `to` (seconds into the file) in a grid, each labelled with
@@ -86,10 +116,10 @@ export async function contactSheet(m, { from = 0, to = m.duration, count = 9 } =
   if (to - from < 0.1) { from = Math.max(0, from - 0.5); to = Math.min(m.duration, to + 0.5); }
   const n = clamp(Math.round(count), 1, SHEET_MAX);
   const cols = n <= 2 ? n : n <= 4 ? 2 : n <= 9 ? 3 : 4, rows = Math.ceil(n / cols);
-  const v = await openVideo(playPath(m));
+  const v = await pictureSource(m);
   try {
-    const tall = v.videoHeight > v.videoWidth;
-    const cw = tall ? 200 : 340, ch = Math.round((cw * v.videoHeight) / v.videoWidth) || 190;
+    const tall = v.height > v.width;
+    const cw = tall ? 200 : 340, ch = Math.round((cw * v.height) / v.width) || 190;
     const gap = 6;
     const sheet = document.createElement('canvas');
     sheet.width = cols * cw + (cols + 1) * gap; sheet.height = rows * ch + (rows + 1) * gap;
@@ -99,16 +129,15 @@ export async function contactSheet(m, { from = 0, to = m.duration, count = 9 } =
     const times = [];
     for (let i = 0; i < n; i++) {
       const t = from + ((i + 0.5) * (to - from)) / n;
-      await seek(v, t);
       const x = gap + (i % cols) * (cw + gap), y = gap + Math.floor(i / cols) * (ch + gap);
-      g.drawImage(v, x, y, cw, ch);
+      await v.draw(g, t, x, y, cw, ch);
       const label = clockLabel(t), lw = g.measureText(label).width + 12;
       g.fillStyle = 'rgba(0,0,0,0.72)'; g.fillRect(x + 4, y + ch - 26, lw, 22);
       g.fillStyle = '#fff'; g.fillText(label, x + 10, y + ch - 15);
       times.push(Math.round(t * 100) / 100);
     }
     return { data: jpeg(sheet, 0.78), mediaType: 'image/jpeg', width: sheet.width, height: sheet.height, times };
-  } finally { closeVideo(v); }
+  } finally { await v.close(); }
 }
 
 // ---------- analysis ----------
@@ -242,9 +271,7 @@ async function videoAnalysis(m, onProgress) {
 
 // The waveform (50 peaks a second), waiting for one that is already being read.
 export async function waveform(m) {
-  let pk = await loadPeaks(playPath(m), m);
-  for (let i = 0; !pk && peaks.has(playPath(m)) && i < 600; i++) { await new Promise((r) => setTimeout(r, 100)); pk = peaks.get(playPath(m)); }
-  return pk || null;
+  return loadPeaks(playPath(m), m);
 }
 
 async function soundAnalysis(m) {

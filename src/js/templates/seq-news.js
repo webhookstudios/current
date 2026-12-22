@@ -1,3 +1,4 @@
+import { forecastDays, weatherIcon } from './weather.js';
 // News sequences: intros, mid-rolls and outros for a news show or report. Every word is editable,
 // every part can be moved, and each works in 16:9, 9:16 and 1:1. Channel and people names are
 // made-up placeholders.
@@ -322,13 +323,10 @@ function topStories(ctx, S) {
 // follow the words in the last line (sun, cloud, rain, storm, snow, night), so they always match.
 function weather(ctx, S) {
   const f = frame(S), u = f.u, k = K(S), { cw, x0 } = area(f), n = 5, across = !f.tall;
-  const kinds = String(tx(S, 12)).toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const kinds = forecastDays(tx(S, 12));
   const gap = 18 * u, cwid = across ? (cw - gap * 4) / 5 : cw, ch = across ? 330 * u : 150 * u;
   const tb = block(ctx, S, [label(tx(S, 0), k), { text: tx(S, 1), o: sized(TY.title, 68), color: k.ink, gap: 16, delay: 0.2 }], cw);
-  const icon = (c, kind, x, y, r) => {
-    const g = /rain|shower/.test(kind) ? 'rain' : /storm|thunder/.test(kind) ? 'bolt' : /cloud|grey|overcast/.test(kind) ? 'cloud' : /night|clear night|moon/.test(kind) ? 'moon' : /snow/.test(kind) ? 'cloud' : 'sun';
-    glyph(c, g, x, y, r, g === 'sun' || g === 'bolt' ? '#f59e0b' : g === 'moon' ? '#fbbf24' : rgba(k.ink, 0.5), 1, u);
-  };
+  const icon = (c, kind, x, y, r) => weatherIcon(c, kind, x, y, r, rgba(k.ink, 0.65), '#f59e0b');
   column(f, [
     [tb.h, (y) => tb.draw(x0, y, 'left')],
     [across ? ch : n * ch + (n - 1) * gap, (y) => { for (let i = 0; i < n; i++) {

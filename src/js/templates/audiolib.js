@@ -1,7 +1,7 @@
 // Built-in sound effects and music (engine/musicgen.js, tracks in songs.js), synthesised the first time
 // they are used and cached as WAV files, so they behave like any imported audio file.
 import { rng } from '../util.js';
-import { encodeWav } from '../engine/audio.js';
+import { decodeFile, encodeWav } from '../engine/audio.js';
 import { renderSong } from '../engine/musicgen.js';
 import { SONGS } from './songs.js';
 
@@ -85,11 +85,21 @@ export const AUDIO_LIBRARY = [
 export const AUDIO_CATS = ['Music', 'Sound Effects'];
 
 // Path to the cached WAV for a library item, rendering it first if needed.
-export async function libraryAudioPath(item) {
+const renders = new Map();
+let renderQueue = Promise.resolve();
+export function libraryAudioPath(item) {
+  if (renders.has(item.id)) return renders.get(item.id);
+  const job = renderQueue.then(() => renderLibraryItem(item)).finally(() => renders.delete(item.id));
+  renders.set(item.id, job);
+  renderQueue = job.catch(() => {});
+  return job;
+}
+async function renderLibraryItem(item) {
   const name = `lib-${item.id}-${item.cat === 'Music' ? 'v2' : 'v1'}.wav`; // music v2: the 2026-11 music engine
   const p = await window.native.cachePath(name);
-  if (await window.native.exists(p)) return p;
-  const ctx = new OfflineAudioContext(2, Math.ceil(item.dur * SR) + SR / 2, SR);
+  const frames = Math.ceil(item.dur * SR) + SR / 2;
+  if (await window.native.exists(p) && (!window.native.stat || (await window.native.stat(p))?.size === 44 + frames * 4)) return p;
+  const ctx = new OfflineAudioContext(2, frames, SR);
   const out = ctx.createGain();
   out.connect(ctx.destination);
   item.gen(ctx, out);
@@ -97,15 +107,9 @@ export async function libraryAudioPath(item) {
   return window.native.cacheWrite(name, encodeWav(buf));
 }
 
-// Quick in-app preview of a library item.
-let previewSrc = null;
-export async function previewLibraryAudio(item, actx) {
-  stopLibraryPreview();
-  const p = await libraryAudioPath(item);
-  const data = await window.native.readBinary(p);
-  const buf = await actx.decodeAudioData(data);
-  const s = actx.createBufferSource(); s.buffer = buf; s.connect(actx.destination); s.start();
-  previewSrc = s;
-  return p;
+export async function librarySound(item) {
+  const path = await libraryAudioPath(item);
+  const buffer = await decodeFile(path);
+  if (!buffer) throw new Error('Could not decode ' + item.name);
+  return { path, buffer };
 }
-export function stopLibraryPreview() { try { previewSrc?.stop(); } catch { /* */ } previewSrc = null; }

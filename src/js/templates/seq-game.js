@@ -1,3 +1,4 @@
+import { arcadeCard } from './arcade.js';
 // Gaming sequences: intros, mid-rolls and outros for let's-plays, streams and game channels. Every
 // word is editable, every part can be moved, and each works in 16:9, 9:16 and 1:1. Game, team and
 // player names are made-up placeholders.
@@ -5,6 +6,8 @@ import {
   tx, kin, lerp, frame, TY, sized, pill, card, checkBadge, glyph, iconDisc, countUp, numOf, wrapO, measure, animText, drawText, piece, line,
   roundRect, growRect, ease, clamp, rgba, K, area, fo, para, column, block, beside,
 } from './scenekit.js';
+
+import { gamingCard } from './editorial.js';
 
 const L = [];
 const seq = (id, name, role, theme, o, draw) => L.push({ id, name, cat: 'Gaming', role, dur: role === 'intro' ? 5 : 6, bg: TH[theme].bg, colors: TH[theme].c, ...o, draw });
@@ -66,10 +69,10 @@ function pressStart(ctx, S) {
   const to = { ...PIX, size: f.tall ? 72 : 96 }, t = wrapO(ctx, S, tx(S, 0), to, mw), mt = measure(ctx, S, t, to);
   column(f, [
     [mt.h, (y) => animText(ctx, S, t, f.W / 2, y + mt.h / 2, { ...to, color: k.acc, anim: 'drop', delay: 0.2, stagger: 0.05, maxWidth: mw })],
-    [40 * u, (y) => animText(ctx, S, tx(S, 1), f.W / 2, y + 20 * u, { ...PIX, size: 30, color: k.ink, anim: 'fade', delay: 1.0, maxWidth: mw })],
+    [40 * u, (y) => animText(ctx, S, tx(S, 1), f.W / 2, y + 20 * u, { ...PIX, size: 36, color: k.ink, anim: 'fade', delay: 1.0, maxWidth: mw })],
     [40 * u, (y) => piece(ctx, { x: f.W / 2 - cw / 2, y, w: cw, h: 40 * u }, (c) => {
-      if (S.t < 1.4 || Math.floor(S.t * 2.2) % 2) return;
-      c.globalAlpha = fo(S); drawText(c, S, tx(S, 2), f.W / 2, y + 20 * u, { ...PIX, size: 28, upper: true, color: k.acc2, align: 'center', maxWidth: mw, ...still0 });
+      if (S.t < 1.4) return;
+      c.globalAlpha = fo(S); drawText(c, S, tx(S, 2), f.W / 2, y + 20 * u, { ...PIX, size: 36, upper: true, color: k.ink, shadow: { color: k.acc2, blur: 0, y: 3 }, align: 'center', maxWidth: mw, ...still0 });
     })],
   ], 50 * u);
 }
@@ -610,6 +613,7 @@ function loot(ctx, S) {
     [nH, (y) => animText(ctx, S, countUp(tx(S, 1), kin(S, 0.4, 1.4, ease.outQuart)), f.W / 2, y + nH / 2, { ...no, color: k.ink, anim: 'fade', delay: 0.3, maxWidth: mw })],
     [44 * u, (y) => animText(ctx, S, tx(S, 2), f.W / 2, y + 22 * u, { ...sized(TY.strong, 40), color: k.muted, anim: 'fade', delay: 0.8, maxWidth: mw })],
     [56 * u, (y) => pill(ctx, S, tx(S, 3), f.W / 2, y + 28 * u, { o: { ...PIX, size: 22 }, bg: k.acc2, ink: '#111111', align: 'center', h: 56, delay: 1.8, maxW: cw })],
+    [36 * u, (y) => animText(ctx, S, tx(S, 0), f.W / 2, y + 18 * u, { ...PIX, size: 24, color: k.ink, anim: 'fade', delay: 0.4, maxWidth: mw })],
   ], 30 * u);
 }
 
@@ -657,4 +661,32 @@ seq('question', 'Question for Chat', 'mid', 'esports', { dur: 7, sfx: pop, texts
 seq('checkpoint', 'Checkpoint', 'mid', 'pastel', { sfx: [['sfx-success', 0.9]], texts: ['Checkpoint', 'Progress saved', 'Chapter 3: The Ice Caves'] }, checkpoint);
 seq('loot', 'Loot Collected', 'mid', 'tunnel', { sfx: [...coin, ['sfx-coin', 0.6], ['sfx-coin', 0.9], ['sfx-success', 1.8]], texts: ['Loot', '1,250', 'coins collected this run', 'New record!'] }, loot);
 
-export const GAME_SEQS = L;
+const editorial = {
+  'neon-grid': ['grid', '#181c2c', '#b4a6fa'],
+  'neon-grid-end': ['grid', '#181c2c', '#b4a6fa'],
+  'starting': ['stream', '#112927', '#9df2d1'],
+  'starting-end': ['stream', '#112927', '#9df2d1'],
+  'boss': ['boss', '#271d1c', '#ffc394'],
+  'boss-end': ['victory', '#212b25', '#c5ebaa'],
+};
+export const GAME_SEQS = L.flatMap(scene => {
+  const style = editorial[scene.id];
+  if (!style) return [scene];
+  const [mode, background, accent] = style;
+  const colors = [ '#f7f8fb', accent, accent, '#c2ccd8' ];
+  const arcadeColors = {
+    grid: ['#fff7de','#5bf1ec','#ba2862'],
+    stream: ['#fff5f2','#6ef3db','#623baf'],
+    boss: ['#fff0ba','#ff674e','#9d3345'],
+    victory: ['#fff6ce','#ffcd46','#c66726'],
+  };
+  return [{ ...scene, retired:true }, {
+    ...scene, id: scene.id + '-arcade', name: scene.name + ' · Arcade',
+    colors: arcadeColors[mode], draw: (ctx,S) => arcadeCard(ctx,S,mode),
+    bg: mode === 'victory' ? ['bg-charcoal','#291c50'] : scene.bg,
+  }, { ...scene, colors,
+    titleId: 'seq-game-' + scene.id + '-editorial',
+    bg: ['bg-charcoal', background],
+    draw: (ctx, S) => gamingCard(ctx, S, mode),
+  }];
+});

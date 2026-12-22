@@ -22,7 +22,8 @@ try {
     const heads = kids.filter((e) => e.classList.contains('grid-head'));
     const count = (role) => { const i = kids.findIndex((e) => e.dataset.role === role); let n = 0; for (let j = i + 1; j < kids.length && kids[j].classList.contains('card'); j++) n++; return n; };
     check(heads.map((e) => e.dataset.role).join(',') === 'intro,mid,outro', `${sec}: headings ${heads.map((e) => e.textContent).join(' | ')}`);
-    check(count('intro') === 10 && count('mid') === 20 && count('outro') === 10, `${sec}: 10 intros, 20 mid-rolls, 10 outros (${count('intro')}, ${count('mid')}, ${count('outro')})`);
+    const ends = sec === 'Gaming' ? 13 : 10;
+    check(count('intro') === ends && count('mid') === 20 && count('outro') === ends, `${sec}: ${ends} intros, 20 mid-rolls, ${ends} outros (${count('intro')}, ${count('mid')}, ${count('outro')})`);
   }
   L.setTab('pack', 'Intros'); await wait(150);
   check(!document.querySelector('#library .grid .grid-head'), 'the plain Intros group has no headings');
@@ -36,7 +37,7 @@ try {
   check(intro && near(intro.start, 0) && near(v.start, 5), `a Gaming intro goes at the start and the video moves to ${v.start.toFixed(2)} s`);
   const endBefore = st.projectDuration();
   await A.insertItem({ kind: 'pack', id: 'travel-stamp-end' });
-  const outro = S.project.clips.find((c) => c.template === 'seq-travel-stamp-end');
+  const outro = S.project.clips.find((c) => c.template === 'seq-travel-stamp-end-motion');
   check(outro && near(outro.start, endBefore), `a Travel outro goes at the end (${outro?.start.toFixed(2)} s)`);
   S.time = v.start + vd / 2;
   await A.insertItem({ kind: 'pack', id: 'news-banner' });

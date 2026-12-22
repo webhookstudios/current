@@ -69,7 +69,8 @@ export function fmtBytes(n) {
   return `${n.toFixed(n < 10 ? 1 : 0)} ${u[i]}`;
 }
 
-export const fileUrl = (p) => 'file://' + p.split('/').map(encodeURIComponent).join('/');
+// Electron: file:// URLs. Current - Rust: its same-origin current:// scheme (rust/DECISIONS.md, ADR-014).
+export const fileUrl = (p) => (globalThis.__CURRENT_SCHEME__ || 'file://') + p.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/').replace(/^(?!\/)/, globalThis.__CURRENT_SCHEME__ ? '/' : '');
 export const baseName = (p) => p.split('/').pop();
 export const stripExt = (n) => n.replace(/\.[^.]+$/, '');
 export const extOf = (p) => (p.match(/\.([^./]+)$/)?.[1] || '').toLowerCase();

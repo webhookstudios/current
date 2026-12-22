@@ -1,0 +1,26 @@
+# Photography backgrounds
+
+The source pages mark these photographs CC0. The app ships resized JPEG copies, with no external requests at runtime.
+
+- [Glass Office Towers](https://commons.wikimedia.org/wiki/File:Glass_office_tower_in_Pinheiros%2C_S%C3%A3o_Paulo.jpg)
+- [City Panorama](https://commons.wikimedia.org/wiki/File:San_Francisco_city_skyline.jpg)
+- [Lecture Hall](https://commons.wikimedia.org/wiki/File:Ohio_University_Lecture_Hall.jpg)
+- [Classroom Interior](https://commons.wikimedia.org/wiki/File:Empty_Lecture_Room_Interior.jpg)
+- [Recording Studio](https://commons.wikimedia.org/wiki/File:Radio_FM_Recording_Studio_2026.jpg)
+- [Headphones](https://commons.wikimedia.org/wiki/File:Stereo_headset.jpg)
+- [Red Rose Bouquet](https://commons.wikimedia.org/wiki/File:Red_roses_%28Rosa%29_bouquet_with_water_droplets_01.jpg)
+- [Midtown at Night](https://commons.wikimedia.org/wiki/File:Iconic_Skyline_of_New_York_City.jpg)
+- [Running Track](https://pxhere.com/en/photo/1536957)
+- [Track Lane Markings](https://pxhere.com/en/photo/621906)
+- [Outdoor Basketball Hoop](https://pxhere.com/en/photo/1560701)
+- [Bowl of Strawberries](https://pxhere.com/en/photo/1561671)
+- [Footprints in Sand](https://pxhere.com/en/photo/662156)
+- [Puppy in the Grass](https://pxhere.com/en/photo/906730)
+- [Guitar Strings](https://pxhere.com/en/photo/984398)
+- [Circuit Board](https://pxhere.com/en/photo/1087999)
+- [Paintbrushes](https://pxhere.com/en/photo/962446)
+- [Watercolor Palette](https://pxhere.com/en/photo/1560145)
+- [Reception Table](https://pxhere.com/en/photo/482827)
+- [Studio Microphone](https://pxhere.com/en/photo/591613)
+- [Frost on Glass](https://pxhere.com/en/photo/565398)
+- [Mechanical Keyboard](https://commons.wikimedia.org/wiki/File:GamingKeyboard.jpg)

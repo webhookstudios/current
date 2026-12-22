@@ -1,6 +1,6 @@
 // Audio: effect chains (shared by live preview and export), decoding, mixdown, WAV encoding,
 // loudness normalisation and background-noise removal.
-import { rng, clamp } from '../util.js';
+import { rng, clamp, mediaKind } from '../util.js';
 
 export const AUDIO_PRESETS = [
   { id: 'none', name: 'None' },
@@ -126,21 +126,101 @@ function comp(ctx, thr, ratio) { const c = ctx.createDynamicsCompressor(); c.thr
 function gain(ctx, v) { const g = ctx.createGain(); g.gain.value = v; return g; }
 
 // ---------- decoding ----------
-const decodeCache = new Map(); // path -> Promise<AudioBuffer|null>
-let decodeCtx = null;
-export function decodeFile(path) {
-  if (!decodeCache.has(path)) {
-    decodeCache.set(path, (async () => {
-      try {
-        decodeCtx ||= new OfflineAudioContext(2, 1, 48000);
-        const data = await window.native.readBinary(path);
-        return await decodeCtx.decodeAudioData(data);
-      } catch { return null; }
-    })());
-  }
-  return decodeCache.get(path);
+// Keep decoded audio bounded across project changes. Serialize whole-file
+// decodes so importing a folder cannot start dozens of reads at once.
+const decodeCache = new Map();
+const pending = new Map();
+const maxDecodedBytes = 96 * 1024 * 1024;
+let decodedBytes = 0, decodeCtx;
+let decodeQueue = Promise.resolve();
+
+export function forgetDecoded(path) {
+  const old = decodeCache.get(path);
+  if (old) decodedBytes -= old.length * old.numberOfChannels * 4;
+  decodeCache.delete(path);
+  pending.delete(path);
 }
-export const forgetDecoded = (path) => decodeCache.delete(path);
+
+// The library and native decoder supply interleaved PCM. Keep the source
+// channel count and avoid a second media decode just to unpack WAV samples.
+function pcmWav(data) {
+  if (!data || data.byteLength < 44) return null;
+  const v = new DataView(data);
+  if (v.getUint32(0) !== 0x52494646 || v.getUint32(8) !== 0x57415645) return null;
+  let channels, rate;
+  for (let chunk = 12; chunk + 8 <= data.byteLength;) {
+    const id = v.getUint32(chunk);
+    const size = v.getUint32(chunk + 4, true), offset = chunk + 8;
+    const end = Math.min(offset + size, data.byteLength);
+    if (id === 0x666d7420 && end - offset >= 16) { // fmt
+      const format = v.getUint16(offset, true);
+      const pcm = format === 1 || (format === 0xfffe && end - offset >= 40 && v.getUint32(offset + 24, true) === 1);
+      if (!pcm || v.getUint16(offset + 14, true) !== 16) return null;
+      channels = v.getUint16(offset + 2, true);
+      rate = v.getUint32(offset + 4, true);
+    } else if (id === 0x64617461 && channels && rate) { // data
+      // FFmpeg emits an unknown data size when writing to a pipe.
+      const stride = channels * 2, length = Math.floor((end - offset) / stride);
+      if (!length) return null;
+      const buffer = decodeCtx.createBuffer(channels, length, rate);
+      for (let c = 0; c < channels; c++) {
+        const samples = buffer.getChannelData(c);
+        for (let i = 0, at = offset + c * 2; i < length; i++, at += stride) {
+          samples[i] = v.getInt16(at, true) / 32768;
+        }
+      }
+      return buffer;
+    }
+    chunk = offset + size + (size % 2);
+  }
+  return null;
+}
+
+async function decodeSource(path) {
+  if (window.native.decodeTimedAudio && mediaKind(path) === 'video') {
+    return pcmWav(await window.native.decodeTimedAudio(path));
+  }
+  const data = await window.native.readBinary(path);
+  return (/lib-(m|sfx)-[a-z0-9-]+-v[12]\.wav$/i.test(path) && pcmWav(data)) ||
+    decodeCtx.decodeAudioData(data);
+}
+
+export function decodeFile(path) {
+  const cached = decodeCache.get(path);
+  if (cached) {
+    decodeCache.delete(path);
+    decodeCache.set(path, cached);
+    return Promise.resolve(cached);
+  }
+  if (pending.has(path)) return pending.get(path);
+  const job = decodeQueue.then(async () => {
+    try {
+      decodeCtx ||= new OfflineAudioContext(2, 1, 48000);
+      const buffer = await decodeSource(path);
+      if (!buffer) return null;
+      const bytes = buffer.length * buffer.numberOfChannels * 4;
+      if (pending.get(path) === job && bytes <= maxDecodedBytes) {
+        while (decodedBytes + bytes > maxDecodedBytes) forgetDecoded(decodeCache.keys().next().value);
+        decodeCache.set(path, buffer);
+        decodedBytes += bytes;
+      }
+      return buffer;
+    } catch { return null; }
+    finally { if (pending.get(path) === job) pending.delete(path); }
+  });
+  pending.set(path, job);
+  decodeQueue = job.then(() => {});
+  return job;
+}
+
+// Playback can stream large files. Only explicit operations such as export
+// should read an entire large video into a JavaScript ArrayBuffer.
+export async function canBufferPreview(path, duration) {
+  if (duration > 240) return false;
+  if (!window.native.stat) return true;
+  try { return (await window.native.stat(path))?.size <= 128 * 1024 * 1024; }
+  catch { return false; }
+}
 
 export function peaksFrom(buf, perSec = 50) {
   const n = Math.max(1, Math.ceil(buf.duration * perSec));

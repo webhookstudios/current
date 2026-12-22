@@ -3,7 +3,7 @@
 set -e
 D="$(cd "$(dirname "$0")" && pwd)/media"
 mkdir -p "$D" "$(dirname "$D")/out"
-if [ "$(uname)" = Darwin ]; then
+if [ "$(uname)" = Darwin ] || command -v ffmpeg >/dev/null 2>&1; then
   R="$(cd "$(dirname "$0")/.." && pwd)"
   FF="${CURRENT_FFMPEG:-$R/vendor/mac/ffmpeg}"
   [ -x "$FF" ] || FF=ffmpeg

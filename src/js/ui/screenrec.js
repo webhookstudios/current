@@ -161,7 +161,7 @@ async function record({ screen, cam, mic, micCtx, micSrc, an, countdown, hide, p
     micCtx?.close().catch(() => {});
     busy = false;
   };
-  const cancel = () => { if (phase !== 'count') return; phase = 'off'; release(); toast('Recording cancelled. Nothing was added.'); };
+  const cancel = () => { if (phase !== 'count') return; phase = 'off'; release(); toast('Recording canceled. Nothing was added.'); };
 
   function begin() {
     phase = 'rec';
