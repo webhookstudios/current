@@ -24,7 +24,8 @@ jobs:
             runner: windows-latest
             binary: rust/app/target/release/current.exe
           - platform: macOS
-            runner: macos-26-intel
+            # Apple Silicon: the hosted Intel image has no working WebGL, so the editor cannot start there.
+            runner: macos-26
             binary: rust/app/target/release/current
     steps:
       - uses: actions/checkout@v4
