@@ -168,7 +168,16 @@ jobs:
           # the DLLs whisper-cli needs go next to the program
           $dlls = @{}
           foreach ($d in Get-ChildItem $cli.DirectoryName -Filter *.dll) { Copy-Item $d.FullName rust/app/binaries/; $dlls["binaries/$($d.Name)"] = $d.Name }
+          # The licences travel with the app (GPL: with a link to the exact source of this build).
+          $lic = 'rust/app/binaries/licenses'
+          New-Item -ItemType Directory -Force $lic | Out-Null
+          Copy-Item (Get-ChildItem tmp/ffmpeg -Recurse -Filter LICENSE.txt | Select-Object -First 1).FullName "$lic/ffmpeg-LICENSE.txt"
+          $ver = (& rust/app/binaries/ffmpeg-x86_64-pc-windows-msvc.exe -version | Select-Object -First 1)
+          if ($ver -notmatch '-g([0-9a-f]{7,})') { if ($ver -notmatch 'version n?([0-9][0-9.]*)') { throw "Cannot tell which FFmpeg this is: $ver" }; $ref = "n$($Matches[1])" } else { $ref = $Matches[1] }
+          @($ver, "Source: https://github.com/FFmpeg/FFmpeg/tree/$ref", 'Build scripts: https://github.com/BtbN/FFmpeg-Builds') | Set-Content "$lic/ffmpeg-SOURCE.txt"
+          Invoke-WebRequest https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.9.5/LICENSE -OutFile "$lic/whisper.cpp-LICENSE.txt"
           $res = @{ "../../src" = "src" } + $dlls
+          foreach ($f in 'ffmpeg-LICENSE.txt', 'ffmpeg-SOURCE.txt', 'whisper.cpp-LICENSE.txt') { $res["binaries/licenses/$f"] = "licenses/$f" }
           @{ bundle = @{ externalBin = @("binaries/ffmpeg", "binaries/whisper-cli"); resources = $res } } | ConvertTo-Json -Depth 5 | Set-Content rust/app/tauri.windows.json
       - name: Build the installer
         working-directory: rust/app
@@ -179,6 +188,11 @@ jobs:
           $v = (Select-String -Path rust/app/Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item (Get-ChildItem rust/app/target/release/bundle/nsis/*.exe | Select-Object -First 1).FullName "dist/Current-$v-windows-x64-setup.exe"
+          $listing = 7z l "dist/Current-$v-windows-x64-setup.exe"
+          foreach ($f in 'ffmpeg-LICENSE.txt', 'ffmpeg-SOURCE.txt', 'whisper.cpp-LICENSE.txt') {
+            if (-not ($listing -match [regex]::Escape($f))) { throw "$f is not in the installer" }
+            Write-Host "in the installer: licenses/$f"
+          }
       - name: The engine in WebView2 (information)
         continue-on-error: true
         shell: pwsh
