@@ -1,8 +1,10 @@
-# Current 2.0.1
+# Current 2.0.2
 
 **Ubuntu 26.04 LTS (x86-64) · Windows (64-bit) · macOS 12 or newer (Apple Silicon and Intel)**
 
-This is the first 2.0 release for Windows and macOS.
+## New in 2.0.2
+
+- **Windows installer:** now includes the licences for the FFmpeg and whisper.cpp programs that come with it. Nothing else in the app has changed.
 
 ## New in 2.0.1
 
@@ -40,12 +42,12 @@ Use the Assistant to draft a first cut or request an edit. Choose **Local model 
 
 ## Download and install
 
-- **Windows:** run `Current-2.0.1-windows-x64-setup.exe`. It is not code-signed, so if SmartScreen warns you, choose **More info**, then **Run anyway**.
-- **macOS:** open `Current-2.0.1-mac-universal.dmg` and drag Current to Applications. It is not notarized, so try to open it once, then choose **Open Anyway** under **System Settings → Privacy & Security**.
-- **Ubuntu:** download `current_2.0.1_amd64.deb`, then run this from the download folder and open **Current** from the apps menu.
+- **Windows:** run `Current-2.0.2-windows-x64-setup.exe`. It is not code-signed, so if SmartScreen warns you, choose **More info**, then **Run anyway**.
+- **macOS:** open `Current-2.0.2-mac-universal.dmg` and drag Current to Applications. It is not notarized, so try to open it once, then choose **Open Anyway** under **System Settings → Privacy & Security**.
+- **Ubuntu:** download `current_2.0.2_amd64.deb`, then run this from the download folder and open **Current** from the apps menu.
 
 ```bash
-sudo apt install ./current_2.0.1_amd64.deb
+sudo apt install ./current_2.0.2_amd64.deb
 ```
 
 **Testing:** the Ubuntu release passed editing, recovery, relinking, portrait export, and a longer 1080p mixed-media export. The Windows build passed the automated editing and export tests. The macOS editor has not been through automated testing. Captions, recording and the Assistant have not been tested on Windows or macOS.

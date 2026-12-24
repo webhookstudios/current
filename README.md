@@ -6,7 +6,7 @@ A video editor built around ready-made templates. Drag animated titles, transiti
 
 Current 2.0 is available for Ubuntu, Windows and macOS. The Windows and macOS versions are new, so please report anything that does not work.
 
-[Download Current 2.0.1](https://github.com/webhookstudios/current/releases/tag/2.0.1) · [Quick-start guide](docs/quick-start.md) · [Release notes](RELEASE-NOTES.md)
+[Download Current 2.0.2](https://github.com/webhookstudios/current/releases/tag/2.0.2) · [Quick-start guide](docs/quick-start.md) · [Release notes](RELEASE-NOTES.md)
 
 ![The Current editor](docs/screenshots/editor.png)
 
@@ -89,19 +89,19 @@ Either way:
 
 ## Install on Windows and macOS
 
-Download from the [2.0.1 release](https://github.com/webhookstudios/current/releases/tag/2.0.1).
+Download from the [2.0.2 release](https://github.com/webhookstudios/current/releases/tag/2.0.2).
 
-- **Windows (64-bit):** run `Current-2.0.1-windows-x64-setup.exe`. The installer is not code-signed, so if SmartScreen warns you, choose **More info**, then **Run anyway**.
-- **macOS 12 or newer (Apple Silicon and Intel):** open `Current-2.0.1-mac-universal.dmg` and drag Current to Applications. The app is not notarized by Apple, so macOS blocks the first launch. Try to open it, then go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+- **Windows (64-bit):** run `Current-2.0.2-windows-x64-setup.exe`. The installer is not code-signed, so if SmartScreen warns you, choose **More info**, then **Run anyway**.
+- **macOS 12 or newer (Apple Silicon and Intel):** open `Current-2.0.2-mac-universal.dmg` and drag Current to Applications. The app is not notarized by Apple, so macOS blocks the first launch. Try to open it, then go to **System Settings → Privacy & Security** and choose **Open Anyway**.
 
 ## Install on Ubuntu
 
 The Current 2.0 package is for Ubuntu 26.04 LTS on x86-64 PCs. Current needs a WebGL 2-capable GPU. APT installs the runtime dependencies, including FFmpeg.
 
-Download `current_2.0.1_amd64.deb` from the [2.0.1 release](https://github.com/webhookstudios/current/releases/tag/2.0.1). Open a terminal in the download folder and run the following command.
+Download `current_2.0.2_amd64.deb` from the [2.0.2 release](https://github.com/webhookstudios/current/releases/tag/2.0.2). Open a terminal in the download folder and run the following command.
 
 ```bash
-sudo apt install ./current_2.0.1_amd64.deb
+sudo apt install ./current_2.0.2_amd64.deb
 ```
 
 Open **Current** from the apps menu. To remove the package, run `sudo apt remove current`.
@@ -134,7 +134,7 @@ Hover any button to see what it does; a greyed-out one also says what to select 
 
 ## Build and test on Ubuntu
 
-Install a current stable Rust toolchain and the build dependencies. Run these commands from the [2.0 source checkout](https://github.com/webhookstudios/current/tree/2.0.1).
+Install a current stable Rust toolchain and the build dependencies. Run these commands from the [2.0 source checkout](https://github.com/webhookstudios/current/tree/2.0.2).
 
 ```bash
 sudo apt install build-essential pkg-config libssl-dev libdbus-1-dev libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev ffmpeg xz-utils
